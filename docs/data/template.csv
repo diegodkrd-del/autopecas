@@ -1,0 +1,4 @@
+﻿sku;nome;subcategoria;fabricante;codigo_fabricante;codigo_oem;unidade;preco;estoque;equivalentes;montadora;modelo_veiculo;ano_inicio;ano_fim;posicao;obs_aplicacao;tecdoc_id;fraga_id
+DST-SUS-901;Amortecedor Traseiro Turbogas VW Polo / Virtus / Nivus / T-Cross;SUS-02;Cofap;GB48312;2QB513049C;UN;298.90;45;Nakata:HG41302|Monroe:379012;Volkswagen;Polo;2018;2026;Traseiro Esq/Dir;Plataforma MQB todos;TD-GB48312;FRG-12901
+DST-ARR-902;Valvula Termostatica Completa c/ Carcaca e Sensor Chevrolet Onix / Tracker Turbo;ARR-02;Mahle Metal Leve;TI49290;25201445;UN;219.00;32;Wahler:412092|Valclei:VC492;Chevrolet;Onix;2020;2026;Cabecote;Motores 1.0 e 1.2 CSS Prime 3cc;TD-TI49290;FRG-72044
+DST-FRE-903;Jogo Pastilhas Dianteiras Hyundai HB20 / HB20S 1.0 e 1.6;FRE-01;Cobreq;N-1378;581011SA00;JOGO;99.90;110;Fras-le:PD/1315|Bosch:0986BB0918;Hyundai;HB20;2013;2026;Dianteiro;Sistema Mando disco ventilado;TD-N1378;FRG-45390

@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AUTOPEÇAS — Enciclopédia de Veículos (1981–2027) & Catálogo B2B</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- TOPBAR CLEAN -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-identity" id="btnResetHome" title="Voltar ao início">
+        <div class="brand-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M7 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+            <path d="M17 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+            <path d="M5 17h-2v-6l2 -5h9l4 5h1a2 2 0 0 1 2 2v4h-2m-4 0h-6m-6 -6h15m-6 0v-5" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">AUTOPEÇAS <span class="badge-b2b">ENCICLOPÉDIA B2B</span></div>
+          <div class="brand-subtitle" id="headerStatsText">Carregando base oficial 2000–2027...</div>
+        </div>
+      </div>
+
+      <!-- BUSCA GLOBAL INSTANTÂNEA (OMNIBOX) -->
+      <div class="omnibox-wrapper">
+        <div class="omnibox-input-box">
+          <svg class="omnibox-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="text"
+            id="globalSearchInput"
+            placeholder="Buscar carro, motor, SKU, Código Original (OEM) ou equivalente (ex: Strada, Hilux, OC504, N-254)..."
+            autocomplete="off"
+          />
+          <kbd class="omnibox-Shortcut">Ctrl K</kbd>
+        </div>
+        <div class="omnibox-dropdown hidden" id="globalSearchDropdown"></div>
+      </div>
+
+      <!-- AÇÕES B2B DO DISTRIBUIDOR -->
+      <div class="topbar-actions">
+        <button class="btn btn-outline" id="btnOpenImportModal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <span>Importar Peças / TecDoc</span>
+        </button>
+        <button class="btn btn-primary" id="btnOpenSyncModal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"/>
+            <polyline points="1 20 1 14 7 14"/>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+          </svg>
+          <span>Atualização Anual</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <!-- BARRA COMPACTA DE ETAPAS (BREADCRUMB INTERATIVO) -->
+    <section class="stepper-strip">
+      <div class="stepper-crumbs">
+        <button class="crumb active" id="crumbStep1">
+          <span class="crumb-num">01</span>
+          <span class="crumb-label" id="crumbBrandText">Escolher Montadora</span>
+        </button>
+        <span class="crumb-arrow">›</span>
+        <button class="crumb" id="crumbStep2" disabled>
+          <span class="crumb-num">02</span>
+          <span class="crumb-label" id="crumbFamilyText">Modelo / Família</span>
+        </button>
+        <span class="crumb-arrow">›</span>
+        <button class="crumb" id="crumbStep3" disabled>
+          <span class="crumb-num">03</span>
+          <span class="crumb-label" id="crumbVersionText">Ano (2000+) & Versão</span>
+        </button>
+        <span class="crumb-arrow">›</span>
+        <button class="crumb" id="crumbStep4" disabled>
+          <span class="crumb-num">04</span>
+          <span class="crumb-label" id="crumbSystemText">Divisões de Peças</span>
+        </button>
+      </div>
+      <div class="stepper-controls">
+        <button class="btn-text hidden" id="btnToggleSelectorCollapse">Recolher Seleção ▲</button>
+      </div>
+    </section>
+
+    <!-- BLOCOS SANDBOX ETAPAS 01, 02 e 03 ALINHADOS EM GRID -->
+    <section class="selector-bento-grid" id="selectorBentoGrid">
+      <!-- SANDBOX 01: MONTADORA / MARCA -->
+      <article class="sandbox-card active-step" id="sandboxStep1">
+        <header class="sandbox-header">
+          <div class="sandbox-title-group">
+            <span class="step-pill">ETAPA 01</span>
+            <h2>Montadora</h2>
+          </div>
+          <div class="sandbox-filter-pills">
+            <button class="mini-pill active" id="btnFilterPopularBrands">Principais</button>
+            <button class="mini-pill" id="btnFilterAllBrands">Todas</button>
+          </div>
+        </header>
+        <div class="category-chips" id="segmentTypeChips">
+          <button class="chip active" data-vtype="cars">Carros & Picapes</button>
+          <button class="chip" data-vtype="motorcycles">Motos</button>
+          <button class="chip" data-vtype="trucks">Caminhões & Pesados</button>
+        </div>
+        <div class="sandbox-search">
+          <input type="text" id="brandFilterInput" placeholder="Filtrar marca (Chevrolet, Fiat, Honda, Volvo...)" />
+        </div>
+        <div class="sandbox-scroll-body brands-grid" id="brandsContainer"></div>
+      </article>
+
+      <!-- SANDBOX 02: MODELO / FAMÍLIA -->
+      <article class="sandbox-card locked-step" id="sandboxStep2">
+        <header class="sandbox-header">
+          <div class="sandbox-title-group">
+            <span class="step-pill">ETAPA 02</span>
+            <h2>Modelo & Carroceria</h2>
+          </div>
+          <span class="count-tag" id="familiesCountBadge">0 modelos</span>
+        </header>
+        <div class="sandbox-search">
+          <input type="text" id="familyFilterInput" placeholder="Filtrar modelo (Strada, Gol, Onix, Hilux...)" disabled />
+        </div>
+        <div class="category-chips" id="bodyCategoryChips">
+          <button class="chip active" data-cat="">Todos</button>
+          <button class="chip" data-cat="Hatch / Passeio">Passeio</button>
+          <button class="chip" data-cat="Sedan">Sedan</button>
+          <button class="chip" data-cat="SUV">SUV</button>
+          <button class="chip" data-cat="Picape">Picape</button>
+          <button class="chip" data-cat="Utilitário">Utilitário</button>
+        </div>
+        <div class="sandbox-scroll-body list-stack" id="familiesContainer">
+          <div class="empty-sandbox-hint">
+            <div class="hint-circle">01</div>
+            <p>Selecione uma <strong>Montadora</strong> no Bloco 01 para listar todos os modelos oficiais.</p>
+          </div>
+        </div>
+      </article>
+
+      <!-- SANDBOX 03: ANO (>= 2000 PADRÃO + PRÉ-2000) & MOTORIZAÇÃO / VERSÃO -->
+      <article class="sandbox-card locked-step" id="sandboxStep3">
+        <header class="sandbox-header">
+          <div class="sandbox-title-group">
+            <span class="step-pill">ETAPA 03</span>
+            <h2>Ano & Versão Técnica</h2>
+          </div>
+          <div class="sandbox-filter-pills" id="eraFilterPills">
+            <button class="mini-pill active" data-era="2000plus">2000+</button>
+            <button class="mini-pill" data-era="all">1981+</button>
+          </div>
+        </header>
+        <div class="years-strip-wrapper" id="yearsStripContainer">
+          <div class="years-placeholder">Anos disponíveis (desde 2000) aparecerão aqui</div>
+        </div>
+        <div class="sandbox-scroll-body list-stack" id="versionsContainer">
+          <div class="empty-sandbox-hint">
+            <div class="hint-circle">02</div>
+            <p>Escolha o <strong>Modelo</strong> no Bloco 02 para filtrar o Ano (2000 a 2027) e a Motorização exata.</p>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- FAIXA DO PRODUTO (VEÍCULO) DEFINIDO + FICHA MECÂNICA DE FÁBRICA -->
+    <section class="locked-vehicle-banner hidden" id="lockedVehicleBanner">
+      <div class="vehicle-banner-top">
+        <div class="vehicle-main-info">
+          <div class="vehicle-monogram" id="lockedBrandAbbr">VW</div>
+          <div>
+            <div class="vehicle-eyebrow">
+              <span id="lockedBodyType">Picape</span> • Código FIPE <strong id="lockedFipeCode">001267-0</strong> • Ano-Modelo <strong id="lockedModelYear">2022</strong>
+            </div>
+            <h1 class="vehicle-headline" id="lockedFullTitle">Fiat Strada 1.3 Firefly Flex Freedom CD</h1>
+          </div>
+        </div>
+        <div class="vehicle-banner-actions">
+          <button class="btn btn-outline btn-sm" id="btnOpenInheritModal" title="Copiar grade de peças de outro ano/versão">
+            Clonar Peças de Outro Ano
+          </button>
+          <button class="btn btn-outline btn-sm" id="btnChangeVehicle">
+            Trocar Veículo
+          </button>
+        </div>
+      </div>
+
+      <!-- PÍLULAS DE ENGENHARIA / ESPECIFICAÇÃO MECÂNICA PARA BALCONISTA DE AUTOPEÇAS -->
+      <div class="mechanical-specs-grid" id="mechanicalSpecsGrid"></div>
+    </section>
+
+    <!-- SANDBOX 04: DIVISÕES POR PARTES DO VEÍCULO (10 SISTEMAS EM BLOCOS BENTO) -->
+    <section class="parts-workspace hidden" id="partsWorkspace">
+      <div class="section-heading-row">
+        <div>
+          <span class="step-pill step-pill-blue">ETAPA 04 • DIVISÕES DO VEÍCULO</span>
+          <h2 class="workspace-title">Sistemas & Conjuntos de Autopeças</h2>
+        </div>
+        <div class="workspace-summary" id="workspacePartsSummary"></div>
+      </div>
+
+      <!-- BENTO GRID DOS 10 MACRO-SISTEMAS -->
+      <div class="systems-bento-grid" id="systemsBentoGrid"></div>
+
+      <!-- SANDBOX 05: EXPLOSÃO DAS SUBCATEGORIAS E SKUs DA PARTE SELECIONADA -->
+      <div class="subcategories-sandbox" id="subcategoriesSandbox">
+        <header class="subcat-sandbox-header">
+          <div class="subcat-header-left">
+            <span class="step-pill" id="activeSystemCodePill">SYS-02</span>
+            <div>
+              <h3 id="activeSystemTitle">Suspensão & Direção</h3>
+              <p id="activeSystemDesc">Amortecedores, molas, bandejas, pivôs, buchas, bieletas e direção</p>
+            </div>
+          </div>
+          <div class="subcat-header-controls">
+            <div class="filter-tabs" id="subcatFilterTabs">
+              <button class="tab-btn active" data-mode="all">Todas as Partes</button>
+              <button class="tab-btn" data-mode="with_parts">Com SKU no Estoque</button>
+              <button class="tab-btn" data-mode="empty">Aguardando Vínculo</button>
+            </div>
+            <input type="text" id="subcatQuickFilter" class="subcat-search-input" placeholder="Filtrar parte, código OEM ou marca..." />
+          </div>
+        </header>
+
+        <!-- BANNER DE HERANÇA RÁPIDA QUANDO UM ANO NOVO AINDA NÃO TEM PEÇAS -->
+        <div class="inheritance-suggestion-bar hidden" id="inheritanceSuggestionBar"></div>
+
+        <!-- LISTA DE BLOCOS DE SUB-PARTES DO SISTEMA -->
+        <div class="subcategories-list" id="subcategoriesList"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- GAVETA LATERAL (SLIDE-OVER): INTERCAMBIALIDADE ("SERVE TAMBÉM EM") & CROSS-REFERENCE -->
+  <div class="drawer-backdrop hidden" id="partDrawerBackdrop">
+    <aside class="slide-drawer" id="partDrawer">
+      <header class="drawer-header">
+        <div>
+          <span class="step-pill" id="drawerSubcatCode">FRE-01</span>
+          <h3 id="drawerPartTitle">Detalhes Técnicos & Intercambialidade</h3>
+        </div>
+        <button class="btn-icon-close" id="btnCloseDrawer" aria-label="Fechar">✕</button>
+      </header>
+      <div class="drawer-body" id="drawerBodyContent"></div>
+    </aside>
+  </div>
+
+  <!-- MODAL 1: CADASTRAR / VINCULAR PEÇA EM UMA SUBCATEGORIA DO VEÍCULO -->
+  <div class="modal-backdrop hidden" id="addPartModalBackdrop">
+    <div class="modal-card">
+      <header class="modal-header">
+        <div>
+          <span class="step-pill">CADASTRO DIRETO NO CATÁLOGO</span>
+          <h3 id="addPartModalTitle">Vincular Nova Peça</h3>
+        </div>
+        <button class="btn-icon-close" data-close-modal="addPartModalBackdrop">✕</button>
+      </header>
+      <form id="addPartForm" class="modal-body form-grid">
+        <input type="hidden" id="formSubcategoryId" />
+        <div class="form-row-2">
+          <div class="form-field">
+            <label>SKU do Distribuidor *</label>
+            <input type="text" id="formSku" required placeholder="Ex: DST-SUS-550" />
+          </div>
+          <div class="form-field">
+            <label>Unidade</label>
+            <select id="formUnit">
+              <option value="UN">UN (Unidade)</option>
+              <option value="PAR">PAR</option>
+              <option value="JOGO">JOGO</option>
+              <option value="KIT">KIT</option>
+              <option value="LT">LT (Litro)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-field">
+          <label>Descrição Comercial / Técnica da Peça *</label>
+          <input type="text" id="formPartName" required placeholder="Ex: Amortecedor Dianteiro Pressurizado Turbogás" />
+        </div>
+        <div class="form-row-3">
+          <div class="form-field">
+            <label>Marca Fabricante *</label>
+            <input type="text" id="formMfrBrand" required placeholder="Ex: Cofap, Bosch, Mahle..." />
+          </div>
+          <div class="form-field">
+            <label>Código Fabricante *</label>
+            <input type="text" id="formMfrCode" required placeholder="Ex: GP32964" />
+          </div>
+          <div class="form-field">
+            <label>Código Original (OEM)</label>
+            <input type="text" id="formOemCode" placeholder="Ex: 52137841" />
+          </div>
+        </div>
+        <div class="form-row-3">
+          <div class="form-field">
+            <label>Preço Atacado (R$)</label>
+            <input type="number" step="0.01" id="formPrice" placeholder="0.00" />
+          </div>
+          <div class="form-field">
+            <label>Estoque Atual</label>
+            <input type="number" id="formStock" value="10" />
+          </div>
+          <div class="form-field">
+            <label>Posição no Veículo</label>
+            <input type="text" id="formPosition" value="Dianteiro" placeholder="Dianteiro / Traseiro / Motor" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label>Códigos Equivalentes / Cross-Reference (Formato <code>Marca:Codigo|Marca:Codigo</code>)</label>
+          <input type="text" id="formCrossRefs" placeholder="Ex: Nakata:HG41218|Monroe:SP089|SKF:VKDP331" />
+        </div>
+        <div class="form-row-2">
+          <div class="form-field">
+            <label>ID TecDoc (Opcional)</label>
+            <input type="text" id="formTecdocId" placeholder="Ex: TD-88219" />
+          </div>
+          <div class="form-field">
+            <label>Código Catálogo Fraga (Opcional)</label>
+            <input type="text" id="formFragaId" placeholder="Ex: FRG-19200" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label>Observação de Aplicação (Ex: Com ABS / Direção Elétrica / 16V)</label>
+          <input type="text" id="formAppNotes" placeholder="Ex: Aplicável a veículos com freio ABS" />
+        </div>
+        <div class="form-range-box">
+          <label class="checkbox-line">
+            <input type="checkbox" id="formApplyRange" checked />
+            <span>Aplicar automaticamente em toda a faixa de anos deste modelo (<strong id="formFamilyLabel">Modelo</strong>):</span>
+          </label>
+          <div class="range-inputs">
+            <span>De</span>
+            <input type="number" id="formYearFrom" min="2000" max="2035" value="2018" />
+            <span>até</span>
+            <input type="number" id="formYearTo" min="2000" max="2035" value="2026" />
+          </div>
+        </div>
+        <footer class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="addPartModalBackdrop">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar & Vincular ao Catálogo</button>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: IMPORTAÇÃO EM MASSA CSV / EXCEL (.XLSX) & CONECTOR TECDOC / FRAGA -->
+  <div class="modal-backdrop hidden" id="importModalBackdrop">
+    <div class="modal-card modal-wide">
+      <header class="modal-header">
+        <div>
+          <span class="step-pill">CENTRAL DE ALIMENTAÇÃO B2B (ITENS 1, 2 E 3)</span>
+          <h3>Importação ERP (CSV / Excel .xlsx) & Conector TecDoc / Fraga</h3>
+        </div>
+        <button class="btn-icon-close" data-close-modal="importModalBackdrop">✕</button>
+      </header>
+      <div class="modal-body">
+        <div class="import-columns">
+          <div class="import-panel">
+            <h4>1. Planilha do Distribuidor (CSV ou Excel .xlsx)</h4>
+            <p class="muted-text">
+              Suba milhares de SKUs do seu ERP vinculando automaticamente montadora, família de veículo, faixa de anos (2000–2027), código OEM e referências cruzadas.
+            </p>
+            <a href="./data/template.csv" id="linkDownloadTemplate" class="btn btn-outline btn-sm" download="modelo_importacao_autopecas_b2b.csv">
+              ⬇ Baixar Planilha Modelo Oficial (.CSV Excel)
+            </a>
+            <div class="upload-dropzone" id="spreadsheetDropzone">
+              <input type="file" id="spreadsheetFileInput" accept=".csv,.xlsx" />
+              <div class="dropzone-label">
+                <strong>Clique para escolher</strong> ou arraste seu arquivo <code>.csv</code> ou <code>.xlsx</code>
+              </div>
+            </div>
+            <div class="import-result-box hidden" id="spreadsheetImportResult"></div>
+          </div>
+
+          <div class="import-panel">
+            <h4>2. Conector Padrão TecDoc (K-Type) & Catálogo Fraga</h4>
+            <p class="muted-text">
+              Banco já preparado com chaves <code>tecdoc_ktype</code>, <code>tecdoc_generic_article_id</code> e <code>fraga_part_id</code>. Teste abaixo o envio de um lote padrão JSON de intercâmbio:
+            </p>
+            <textarea id="tecdocJsonInput" rows="7" class="code-textarea"></textarea>
+            <button class="btn btn-primary btn-sm" id="btnRunTecdocImport">Processar Payload TecDoc / Fraga</button>
+            <div class="import-result-box hidden" id="tecdocImportResult"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: ATUALIZAÇÃO ANUAL DE VEÍCULOS ("1-CLICK SYNC") & AUDITORIA -->
+  <div class="modal-backdrop hidden" id="syncModalBackdrop">
+    <div class="modal-card modal-wide">
+      <header class="modal-header">
+        <div>
+          <span class="step-pill">MOTOR DE ATUALIZAÇÃO ANUAL CONSTANTE</span>
+          <h3>Sincronizador Oficial de Frota (2000 → Novos Anos)</h3>
+        </div>
+        <button class="btn-icon-close" data-close-modal="syncModalBackdrop">✕</button>
+      </header>
+      <div class="modal-body">
+        <div class="sync-banner-box">
+          <div>
+            <h4>Sincronização Incremental Segura (Idempotente)</h4>
+            <p class="muted-text">
+              Todo ano (ex: entrada das linhas 2027, 2028...), este módulo consulta a API oficial da FIPE, detecta apenas novas marcas, novos modelos e novos anos-modelo e os adiciona ao banco <strong>preservando 100% dos SKUs e vínculos já cadastrados</strong>.
+            </p>
+          </div>
+          <div class="sync-controls-row">
+            <select id="syncBrandSelect" class="sync-select">
+              <option value="">Verificar Novas Marcas Globais</option>
+            </select>
+            <button class="btn btn-primary" id="btnExecuteAnnualSync">Executar Sincronização Agora</button>
+          </div>
+          <div class="import-result-box hidden" id="annualSyncResultBox"></div>
+        </div>
+
+        <h4 class="logs-heading">Histórico de Cargas & Atualizações</h4>
+        <div class="logs-table-wrap" id="syncLogsContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: HERANÇA INTELIGENTE ENTRE ANOS -->
+  <div class="modal-backdrop hidden" id="inheritModalBackdrop">
+    <div class="modal-card">
+      <header class="modal-header">
+        <div>
+          <span class="step-pill">AUTOMAÇÃO DE CATÁLOGO</span>
+          <h3>Clonar / Herdar Grade de Peças entre Anos</h3>
+        </div>
+        <button class="btn-icon-close" data-close-modal="inheritModalBackdrop">✕</button>
+      </header>
+      <div class="modal-body">
+        <p class="muted-text">
+          Copie em 1 clique todas as peças já mapeadas de outro ano/versão compatível para o veículo selecionado (<strong id="inheritTargetLabel"></strong>), ou propague para todos os novos anos da família.
+        </p>
+        <div id="inheritDonorsList" class="donors-list"></div>
+        <div class="divider-line"></div>
+        <button class="btn btn-outline full-width" id="btnAutoInheritWholeFamily">
+          ⚡ Propagar Automaticamente Anos Consecutivos em Toda esta Família
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WIDGET FLUTUANTE DE PROTOTIPAÇÃO VISUAL & NOTAS DE REPOSICIONAMENTO -->
+  <div class="layout-lab-Launcher">
+    <button class="btn-lab-toggle" id="btnToggleLayoutLab" title="Testar reposicionamento de blocos e anotar melhorias">
+      ⚙ Layout & Ideias
+    </button>
+    <div class="layout-lab-panel hidden" id="layoutLabPanel">
+      <div class="lab-panel-header">
+        <strong>Laboratório de Layout & Ajustes</strong>
+        <button class="btn-lab-close" id="btnCloseLayoutLab">✕</button>
+      </div>
+      <div class="lab-group">
+        <label>Posição das Sandboxes (Etapas 01–03):</label>
+        <div class="lab-pills" id="labSelectorLayoutPills">
+          <button class="mini-pill active" data-layout="grid3">3 Blocos Lado a Lado</button>
+          <button class="mini-pill" data-layout="stack">Cascata Vertical</button>
+          <button class="mini-pill" data-layout="sidebar">Balcão Lateral</button>
+        </div>
+      </div>
+      <div class="lab-group">
+        <label>Grade de Sistemas (Etapa 04):</label>
+        <div class="lab-pills" id="labSystemsGridPills">
+          <button class="mini-pill active" data-sysgrid="cols5">5 Colunas</button>
+          <button class="mini-pill" data-sysgrid="cols2">2 Colunas Amplas</button>
+        </div>
+      </div>
+      <div class="lab-group">
+        <label>Bloco de Ideias / O que Melhorar:</label>
+        <textarea id="labFeedbackNotes" rows="3" placeholder="Anote aqui ideias de reposicionamento, cores ou campos novos..."></textarea>
+        <button class="btn btn-outline btn-sm full-width" id="btnCopyLabNotes">Copiar Anotações para Enviar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="appToast"></div>
+  <script src="./app.js"></script>
+</body>
+</html>

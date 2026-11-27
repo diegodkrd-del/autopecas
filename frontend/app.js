@@ -1,0 +1,1548 @@
+const SYSTEM_ICONS = {
+  sparkles: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/></svg>`,
+  engine: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10v6"/><path d="M7 13H3"/><path d="M7 9h10l2 2h2v6h-3l-2 2H9l-2-2V9z"/><path d="M11 6v3"/><path d="M9 6h4"/></svg>`,
+  suspension: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4"/><path d="M8 6h8l-2 3 3 3-3 3 2 3H8"/><path d="M12 18v4"/></svg>`,
+  disc: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M16.5 7.5A6.5 6.5 0 0 1 18.5 12"/></svg>`,
+  flame: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`,
+  thermometer: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>`,
+  cog: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+  zap: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+  snowflake: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/><path d="M20 16l-4-4 4-4"/><path d="M4 8l4 4-4 4"/></svg>`,
+  shield: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+};
+
+const SEGMENT_CATEGORIES = {
+  cars: ["", "Hatch / Passeio", "Sedan", "SUV", "Picape", "Utilitário"],
+  motorcycles: ["", "Street / Naked", "Trail / Big Trail", "Scooter / CUB", "Esportiva"],
+  trucks: ["", "Caminhão Pesado", "VUC / Leve", "Ônibus / Chassi"],
+};
+
+const state = {
+  allBrands: [],
+  activeSegment: "cars",
+  showOnlyPopularBrands: true,
+  selectedBrand: null,
+  families: [],
+  selectedCategory: "",
+  selectedFamily: null,
+  years: [],
+  eraFilter: "2000plus",
+  selectedYear: "",
+  versions: [],
+  selectedVersion: null,
+  vehicleTree: null,
+  activeSystemIndex: 0,
+  subcatFilterMode: "all",
+  subcatSearchQuery: "",
+  selectorCollapsed: false,
+};
+
+function esc(str) {
+  if (str === null || str === undefined) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function fmtMoney(val) {
+  if (val === null || val === undefined || isNaN(val)) return "Sob consulta";
+  return Number(val).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function showToast(msg) {
+  const el = document.getElementById("appToast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => el.classList.add("hidden"), 3600);
+}
+
+// ============================================================================
+// MOTOR DUAL-MODE: API PYTHON LOCAL OU GITHUB PAGES ESTÁTICO (SERVERLESS)
+// ============================================================================
+const staticStore = {
+  detected: false,
+  isStatic: false,
+  stats: null,
+  brands: null,
+  taxonomy: null,
+  searchIndex: null,
+  brandChunks: new Map(), // brand_id -> chunk
+  familyToBrand: new Map(), // family_id -> brand_id
+  versionToBrand: new Map(), // version_id -> brand_id
+};
+
+function getOverlay() {
+  try {
+    return JSON.parse(localStorage.getItem("autopecas_b2b_overlay_v1") || '{"parts":[],"apps":[]}');
+  } catch {
+    return { parts: [], apps: [] };
+  }
+}
+
+function saveOverlay(ov) {
+  localStorage.setItem("autopecas_b2b_overlay_v1", JSON.stringify(ov));
+}
+
+async function detectBackendMode() {
+  if (staticStore.detected) return staticStore.isStatic;
+  try {
+    const res = await fetch("./api/stats", { cache: "no-store" });
+    const ct = res.headers.get("content-type") || "";
+    if (res.ok && ct.includes("application/json")) {
+      staticStore.isStatic = false;
+      staticStore.detected = true;
+      return false;
+    }
+  } catch (_) {
+    // Sem backend Python -> ativar modo estático GitHub Pages
+  }
+  staticStore.isStatic = true;
+  staticStore.detected = true;
+  return true;
+}
+
+async function ensureStaticCore() {
+  if (!staticStore.stats) {
+    const [st, br, tx] = await Promise.all([
+      fetch("./data/stats.json").then((r) => r.json()),
+      fetch("./data/brands.json").then((r) => r.json()),
+      fetch("./data/taxonomy.json").then((r) => r.json()),
+    ]);
+    staticStore.stats = st;
+    staticStore.brands = br;
+    staticStore.taxonomy = tx;
+  }
+}
+
+async function ensureSearchIndex() {
+  if (!staticStore.searchIndex) {
+    staticStore.searchIndex = await fetch("./data/search_index.json").then((r) => r.json());
+    for (const f of staticStore.searchIndex.families) {
+      staticStore.familyToBrand.set(f[0], f[1]);
+    }
+  }
+}
+
+async function ensureBrandChunk(brandId) {
+  const bid = Number(brandId);
+  if (!staticStore.brandChunks.has(bid)) {
+    const chunk = await fetch(`./data/brands/${bid}.json`).then((r) => r.json());
+    for (const f of chunk.families) staticStore.familyToBrand.set(f.id, bid);
+    for (const v of chunk.versions) staticStore.versionToBrand.set(v[0], bid);
+    staticStore.brandChunks.set(bid, chunk);
+  }
+  return staticStore.brandChunks.get(bid);
+}
+
+function tupleToVersionObj(v, brandObj, famObj, overlayApps) {
+  const baseApps = v[17] || [];
+  const extraApps = overlayApps.filter((a) => a.vehicle_version_id === v[0]);
+  const partSet = new Set([...baseApps.map((a) => a[0]), ...extraApps.map((a) => a.part_id)]);
+  return {
+    id: v[0],
+    brand_id: brandObj.id,
+    brand_name: brandObj.display_name,
+    brand_abbr: brandObj.logo_abbr,
+    family_id: v[1],
+    family_name: famObj ? famObj.name : "",
+    body_category: famObj ? famObj.body_category : v[13],
+    fipe_code: v[2],
+    raw_model_name: v[3],
+    version_name: v[4],
+    model_year: v[5],
+    fuel: v[6],
+    displacement: v[7],
+    valves: v[8],
+    aspiration: v[9],
+    engine_family: v[10],
+    power_hp: v[11],
+    transmission: v[12],
+    body_type: v[13],
+    mechanical_specs: v[14] || {},
+    fipe_price_brl: v[15],
+    reference_month: v[16],
+    mapped_parts_count: partSet.size,
+    _base_apps: baseApps,
+  };
+}
+
+async function staticGet(url) {
+  await ensureStaticCore();
+  const ov = getOverlay();
+  const allParts = [...staticStore.taxonomy.parts, ...ov.parts];
+  const [pathname, qsRaw] = url.split("?");
+  const params = new URLSearchParams(qsRaw || "");
+
+  if (pathname === "/api/stats") {
+    return {
+      ...staticStore.stats,
+      parts: allParts.length,
+      applications: staticStore.stats.applications + ov.apps.length,
+    };
+  }
+  if (pathname === "/api/brands") {
+    const vtype = params.get("vehicle_type") || "";
+    const q = (params.get("q") || "").toLowerCase();
+    return staticStore.brands.filter(
+      (b) =>
+        (!vtype || b.vehicle_type === vtype) &&
+        (!q || b.display_name.toLowerCase().includes(q) || b.name.toLowerCase().includes(q))
+    );
+  }
+
+  let m = pathname.match(/^\/api\/brands\/(\d+)\/families$/);
+  if (m) {
+    const chunk = await ensureBrandChunk(Number(m[1]));
+    return chunk.families;
+  }
+
+  m = pathname.match(/^\/api\/families\/(\d+)\/years$/);
+  if (m) {
+    const fid = Number(m[1]);
+    let bid = staticStore.familyToBrand.get(fid);
+    if (!bid) {
+      await ensureSearchIndex();
+      bid = staticStore.familyToBrand.get(fid);
+    }
+    const chunk = await ensureBrandChunk(bid);
+    const fam = chunk.families.find((f) => f.id === fid);
+    const vers = chunk.versions
+      .filter((v) => v[1] === fid)
+      .map((v) => tupleToVersionObj(v, chunk.brand, fam, ov.apps));
+    const byYear = new Map();
+    for (const v of vers) {
+      const cur = byYear.get(v.model_year) || { model_year: v.model_year, versions_count: 0, mapped_parts_count: 0 };
+      cur.versions_count += 1;
+      cur.mapped_parts_count += v.mapped_parts_count;
+      byYear.set(v.model_year, cur);
+    }
+    return Array.from(byYear.values()).sort((a, b) => b.model_year - a.model_year);
+  }
+
+  m = pathname.match(/^\/api\/families\/(\d+)\/versions$/);
+  if (m) {
+    const fid = Number(m[1]);
+    let bid = staticStore.familyToBrand.get(fid);
+    if (!bid) {
+      await ensureSearchIndex();
+      bid = staticStore.familyToBrand.get(fid);
+    }
+    const chunk = await ensureBrandChunk(bid);
+    const fam = chunk.families.find((f) => f.id === fid);
+    const yr = params.get("year");
+    return chunk.versions
+      .filter((v) => v[1] === fid && (!yr || String(v[5]) === yr))
+      .map((v) => tupleToVersionObj(v, chunk.brand, fam, ov.apps));
+  }
+
+  m = pathname.match(/^\/api\/vehicles\/(\d+)\/tree$/);
+  if (m) {
+    const vid = Number(m[1]);
+    let bid = staticStore.versionToBrand.get(vid) || (state.selectedBrand && state.selectedBrand.id);
+    const chunk = await ensureBrandChunk(bid);
+    const rawTuple = chunk.versions.find((v) => v[0] === vid);
+    const fam = chunk.families.find((f) => f.id === rawTuple[1]);
+    const veh = tupleToVersionObj(rawTuple, chunk.brand, fam, ov.apps);
+
+    const partById = new Map(allParts.map((p) => [p.id, p]));
+    const linkedList = [];
+    for (const [pid, pos, notes] of veh._base_apps) {
+      const p = partById.get(pid);
+      if (p) linkedList.push({ ...p, part_id: p.id, position: pos, application_notes: notes });
+    }
+    for (const oa of ov.apps.filter((a) => a.vehicle_version_id === vid)) {
+      const p = partById.get(oa.part_id);
+      if (p && !linkedList.some((x) => x.part_id === p.id)) {
+        linkedList.push({ ...p, part_id: p.id, position: oa.position, application_notes: oa.application_notes });
+      }
+    }
+
+    const systems = staticStore.taxonomy.systems.map((sy) => {
+      const subcats = staticStore.taxonomy.subcategories
+        .filter((sc) => sc.system_id === sy.id)
+        .map((sc) => {
+          const pts = linkedList.filter((lp) => lp.subcategory_id === sc.id);
+          return { ...sc, parts: pts, parts_count: pts.length };
+        });
+      return {
+        ...sy,
+        subcategories: subcats,
+        subcategories_count: subcats.length,
+        parts_count: subcats.reduce((acc, s) => acc + s.parts_count, 0),
+      };
+    });
+
+    const siblingVers = chunk.versions
+      .filter((v) => v[1] === veh.family_id && v[0] !== vid)
+      .map((v) => tupleToVersionObj(v, chunk.brand, fam, ov.apps))
+      .filter((v) => v.mapped_parts_count > 0)
+      .sort((a, b) => Math.abs(a.model_year - veh.model_year) - Math.abs(b.model_year - veh.model_year))
+      .slice(0, 8)
+      .map((v) => ({ id: v.id, model_year: v.model_year, version_name: v.version_name, fuel: v.fuel, parts_count: v.mapped_parts_count }));
+
+    return {
+      vehicle: veh,
+      total_linked_parts: systems.reduce((acc, s) => acc + s.parts_count, 0),
+      systems,
+      donor_candidates: siblingVers,
+    };
+  }
+
+  m = pathname.match(/^\/api\/parts\/(\d+)\/interchangeability$/);
+  if (m) {
+    const pid = Number(m[1]);
+    const part = allParts.find((p) => p.id === pid);
+    return { part, compatible_families: part.compatible_families || [] };
+  }
+
+  if (pathname === "/api/search") {
+    const q = (params.get("q") || "").trim().toLowerCase();
+    await ensureSearchIndex();
+    const terms = q.split(/\s+/).filter(Boolean);
+    const vehicles = staticStore.searchIndex.families
+      .filter((f) => {
+        const hay = `${f[2]} ${f[3]} ${f[4]}`.toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      })
+      .slice(0, 12)
+      .map((f) => ({
+        family_id: f[0],
+        brand_id: f[1],
+        brand_name: f[2],
+        family_name: f[3],
+        body_category: f[4],
+        min_year: f[5],
+        max_year: f[6],
+        versions_count: f[7],
+      }));
+
+    const parts = allParts
+      .filter((p) => {
+        const crs = (p.cross_refs || []).map((c) => `${c.brand_name} ${c.ref_code}`).join(" ");
+        const hay = `${p.name} ${p.distributor_sku} ${p.manufacturer_brand} ${p.manufacturer_code} ${p.oem_code} ${crs}`.toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      })
+      .slice(0, 12)
+      .map((p) => ({
+        part_id: p.id,
+        distributor_sku: p.distributor_sku,
+        name: p.name,
+        manufacturer_brand: p.manufacturer_brand,
+        manufacturer_code: p.manufacturer_code,
+        oem_code: p.oem_code,
+        wholesale_price_brl: p.wholesale_price_brl,
+        stock_qty: p.stock_qty,
+        subcategory_name: p.subcategory_name || "",
+      }));
+
+    return { vehicles, parts };
+  }
+
+  if (pathname === "/api/sync/logs") {
+    return staticStore.stats.last_sync ? [{ ...staticStore.stats.last_sync, started_at: staticStore.stats.last_sync.finished_at }] : [];
+  }
+  return {};
+}
+
+async function staticPost(url, body) {
+  await ensureStaticCore();
+  const ov = getOverlay();
+  const allParts = [...staticStore.taxonomy.parts, ...ov.parts];
+
+  if (url === "/api/parts/create-and-link") {
+    const newId = 10000 + ov.parts.length + 1;
+    const sc = staticStore.taxonomy.subcategories.find((s) => s.id === Number(body.subcategory_id)) || staticStore.taxonomy.subcategories[0];
+    const sy = staticStore.taxonomy.systems.find((s) => s.id === sc.system_id) || staticStore.taxonomy.systems[0];
+    const crossRefs = [];
+    if (body.oem_code) crossRefs.push({ ref_type: "OEM", brand_name: "Original", ref_code: body.oem_code });
+    for (const item of (body.cross_refs_text || "").split("|")) {
+      if (item.includes(":")) {
+        const [bn, rc] = item.split(":");
+        crossRefs.push({ ref_type: "EQUIVALENT", brand_name: bn.trim(), ref_code: rc.trim() });
+      }
+    }
+    const newPart = {
+      id: newId,
+      subcategory_id: sc.id,
+      subcategory_code: sc.code,
+      subcategory_name: sc.name,
+      system_name: sy.name,
+      distributor_sku: (body.distributor_sku || `SKU-${newId}`).toUpperCase(),
+      name: body.name,
+      manufacturer_brand: body.manufacturer_brand || "Aftermarket",
+      manufacturer_code: body.manufacturer_code || body.distributor_sku,
+      oem_code: body.oem_code || "",
+      unit: body.unit || "UN",
+      wholesale_price_brl: body.wholesale_price_brl ? Number(body.wholesale_price_brl) : null,
+      stock_qty: Number(body.stock_qty || 0),
+      specs: {},
+      cross_refs: crossRefs,
+      compatible_families: [],
+    };
+    ov.parts.push(newPart);
+
+    let linked = 0;
+    if (body.vehicle_version_id && state.selectedBrand) {
+      const chunk = await ensureBrandChunk(state.selectedBrand.id);
+      if (body.apply_family_year_range && state.selectedFamily) {
+        const yf = Number(body.year_from || 2000);
+        const yt = Number(body.year_to || 2030);
+        for (const v of chunk.versions) {
+          if (v[1] === state.selectedFamily.id && v[5] >= yf && v[5] <= yt) {
+            ov.apps.push({ part_id: newId, vehicle_version_id: v[0], position: body.position || "Padrão", application_notes: body.application_notes || "" });
+            linked++;
+          }
+        }
+      } else {
+        ov.apps.push({ part_id: newId, vehicle_version_id: Number(body.vehicle_version_id), position: body.position || "Padrão", application_notes: body.application_notes || "" });
+        linked = 1;
+      }
+    }
+    saveOverlay(ov);
+    return { ok: true, part_id: newId, linked_vehicles: linked };
+  }
+
+  if (url === "/api/inherit") {
+    const srcTree = await staticGet(`/api/vehicles/${body.source_version_id}/tree`);
+    let copied = 0;
+    for (const sy of srcTree.systems) {
+      for (const sc of sy.subcategories) {
+        for (const p of sc.parts) {
+          ov.apps.push({ part_id: p.part_id, vehicle_version_id: Number(body.target_version_id), position: p.position, application_notes: p.application_notes });
+          copied++;
+        }
+      }
+    }
+    saveOverlay(ov);
+    return { copied_applications: copied };
+  }
+
+  if (url === "/api/sync/annual") {
+    return { status: "ok", summary: "Modo Demonstração GitHub Pages: Base estática 1981–2027 já está 100% atualizada no navegador! (Para gravar no SQLite definitivo, rode localmente)." };
+  }
+
+  return { summary: "Salvo na sessão local do navegador (Modo Estático GitHub Pages)!", articles_processed: 1, applications_linked: 1 };
+}
+
+async function apiGet(url) {
+  if (await detectBackendMode()) {
+    return staticGet(url);
+  }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function apiPost(url, body) {
+  if (await detectBackendMode()) {
+    return staticPost(url, body);
+  }
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `Erro HTTP ${res.status}`);
+  return data;
+}
+
+// ============================================================================
+// INICIALIZAÇÃO & ESTATÍSTICAS GERAIS
+// ============================================================================
+async function loadStats() {
+  const st = await apiGet("/api/stats");
+  document.getElementById("headerStatsText").textContent =
+    `${st.brands} Marcas • ${st.families.toLocaleString("pt-BR")} Modelos • ` +
+    `${st.vehicle_versions.toLocaleString("pt-BR")} Versões (${st.min_year}–${st.max_year}) • ` +
+    `${st.subcategories} Subdivisões • ${st.applications.toLocaleString("pt-BR")} Aplicações`;
+}
+
+async function loadBrands() {
+  state.allBrands = await apiGet("/api/brands");
+  renderBrands();
+
+  // Popular dropdown do modal de sincronização anual
+  const syncSelect = document.getElementById("syncBrandSelect");
+  syncSelect.innerHTML = `<option value="">Verificar Novas Marcas Globais (Rápido)</option>` +
+    state.allBrands.map((b) => `<option value="${b.id}">Sincronizar Novos Modelos: ${esc(b.display_name)}</option>`).join("");
+}
+
+function renderBrands() {
+  const q = document.getElementById("brandFilterInput").value.trim().toLowerCase();
+  let segBrands = state.allBrands.filter((b) => (b.vehicle_type || "cars") === state.activeSegment);
+  document.getElementById("btnFilterAllBrands").textContent = `Todas (${segBrands.length})`;
+
+  let list = segBrands;
+  if (!q && state.showOnlyPopularBrands) {
+    list = list.filter((b) => b.is_popular === 1);
+  } else if (q) {
+    list = list.filter(
+      (b) => b.display_name.toLowerCase().includes(q) || b.name.toLowerCase().includes(q)
+    );
+  }
+
+  const container = document.getElementById("brandsContainer");
+  if (!list.length) {
+    container.innerHTML = `<div class="empty-sandbox-hint"><p>Nenhuma marca encontrada para "${esc(q)}".</p></div>`;
+    return;
+  }
+
+  container.innerHTML = list
+    .map((b) => {
+      const sel = state.selectedBrand && state.selectedBrand.id === b.id ? "selected" : "";
+      return `
+        <button class="brand-tile ${sel}" data-brand-id="${b.id}">
+          <div class="brand-abbr-box">${esc(b.logo_abbr)}</div>
+          <div style="min-width:0">
+            <div class="brand-tile-name">${esc(b.display_name)}</div>
+            <div class="brand-tile-meta">${b.families_count} modelos • ${b.versions_count.toLocaleString("pt-BR")} versões</div>
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+
+  container.querySelectorAll(".brand-tile").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const brand = state.allBrands.find((x) => x.id === Number(btn.dataset.brandId));
+      if (brand) selectBrand(brand);
+    });
+  });
+}
+
+// ============================================================================
+// ETAPA 01 -> ETAPA 02 (FAMÍLIAS DE MODELOS)
+// ============================================================================
+async function selectBrand(brand, autoSelectFamilyId = null) {
+  if (brand.vehicle_type && brand.vehicle_type !== state.activeSegment) {
+    state.activeSegment = brand.vehicle_type;
+    document.querySelectorAll("#segmentTypeChips .chip").forEach((c) => {
+      c.classList.toggle("active", c.dataset.vtype === state.activeSegment);
+    });
+  }
+  state.selectedBrand = brand;
+  state.selectedFamily = null;
+  state.selectedYear = "";
+  state.selectedVersion = null;
+  state.selectedCategory = "";
+
+  const cats = SEGMENT_CATEGORIES[state.activeSegment] || SEGMENT_CATEGORIES.cars;
+  const chipsContainer = document.getElementById("bodyCategoryChips");
+  chipsContainer.innerHTML = cats
+    .map((cat) => `<button class="chip ${cat === "" ? "active" : ""}" data-cat="${esc(cat)}">${cat === "" ? "Todos" : esc(cat.replace("Hatch / ", ""))}</button>`)
+    .join("");
+  chipsContainer.querySelectorAll(".chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      state.selectedCategory = chip.dataset.cat;
+      chipsContainer.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      renderFamilies();
+    });
+  });
+
+  const famInput = document.getElementById("familyFilterInput");
+  famInput.disabled = false;
+  famInput.value = "";
+
+  updateStepperVisuals(2);
+  renderBrands();
+
+  state.families = await apiGet(`/api/brands/${brand.id}/families`);
+  renderFamilies();
+
+  document.getElementById("yearsStripContainer").innerHTML = `<div class="years-placeholder">Anos disponíveis (desde 2000) aparecerão aqui</div>`;
+  document.getElementById("versionsContainer").innerHTML = `
+    <div class="empty-sandbox-hint">
+      <div class="hint-circle">02</div>
+      <p>Agora selecione o <strong>Modelo</strong> de ${esc(brand.display_name)} no Bloco 02.</p>
+    </div>`;
+
+  if (autoSelectFamilyId) {
+    const fam = state.families.find((f) => f.id === Number(autoSelectFamilyId));
+    if (fam) await selectFamily(fam);
+  }
+}
+
+function renderFamilies() {
+  const q = document.getElementById("familyFilterInput").value.trim().toLowerCase();
+  let list = state.families;
+  if (state.selectedCategory) {
+    list = list.filter((f) => f.body_category === state.selectedCategory);
+  }
+  if (q) {
+    list = list.filter((f) => f.name.toLowerCase().includes(q));
+  }
+
+  document.getElementById("familiesCountBadge").textContent = `${list.length} modelos`;
+  const container = document.getElementById("familiesContainer");
+  if (!list.length) {
+    container.innerHTML = `<div class="empty-sandbox-hint"><p>Nenhum modelo nesta categoria/filtro.</p></div>`;
+    return;
+  }
+
+  container.innerHTML = list
+    .map((f) => {
+      const sel = state.selectedFamily && state.selectedFamily.id === f.id ? "selected" : "";
+      return `
+        <button class="family-row ${sel}" data-fam-id="${f.id}">
+          <div>
+            <div class="row-title">${esc(f.name)}</div>
+            <div class="row-subtitle">Anos ${f.min_year} a ${f.max_year} • ${f.versions_count} versões</div>
+          </div>
+          <div class="row-badges">
+            <span class="tag-cat">${esc(f.body_category)}</span>
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+
+  container.querySelectorAll(".family-row").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const fam = state.families.find((x) => x.id === Number(btn.dataset.famId));
+      if (fam) selectFamily(fam);
+    });
+  });
+}
+
+// ============================================================================
+// ETAPA 02 -> ETAPA 03 (ANOS >= 2000 E VERSÕES TÉCNICAS)
+// ============================================================================
+async function selectFamily(fam) {
+  state.selectedFamily = fam;
+  state.selectedYear = "";
+  state.selectedVersion = null;
+
+  updateStepperVisuals(3);
+  renderFamilies();
+
+  const [years, versions] = await Promise.all([
+    apiGet(`/api/families/${fam.id}/years`),
+    apiGet(`/api/families/${fam.id}/versions`),
+  ]);
+
+  state.years = years;
+  state.versions = versions;
+  // Pré-selecionar o ano mais recente disponível por padrão para agilizar
+  if (years.length > 0) {
+    state.selectedYear = String(years[0].model_year);
+  }
+  renderYearsAndVersions();
+}
+
+function renderYearsAndVersions() {
+  const minEra = state.eraFilter === "2000plus" ? 2000 : 1980;
+  let visibleYears = state.years.filter((y) => y.model_year >= minEra);
+  // Se o modelo for um clássico encerrado antes de 2000 (ex: Monza, Escort, Opala), destravar anos automaticamente
+  if (visibleYears.length === 0 && state.years.length > 0) {
+    visibleYears = state.years;
+  }
+  const allowedYearSet = new Set(visibleYears.map((y) => String(y.model_year)));
+  if (state.selectedYear && !allowedYearSet.has(state.selectedYear)) {
+    state.selectedYear = visibleYears.length ? String(visibleYears[0].model_year) : "";
+  }
+
+  const eraVersions = state.versions.filter((v) => allowedYearSet.has(String(v.model_year)));
+
+  const yearsBox = document.getElementById("yearsStripContainer");
+  const allActive = state.selectedYear === "" ? "active" : "";
+  yearsBox.innerHTML =
+    `<button class="year-pill ${allActive}" data-year="">Todos (${eraVersions.length})</button>` +
+    visibleYears
+      .map((y) => {
+        const act = String(y.model_year) === state.selectedYear ? "active" : "";
+        const dot = y.mapped_parts_count > 0 ? `<span class="year-dot" title="${y.mapped_parts_count} peças mapeadas"></span>` : "";
+        return `<button class="year-pill ${act}" data-year="${y.model_year}">${y.model_year}${dot}</button>`;
+      })
+      .join("");
+
+  yearsBox.querySelectorAll(".year-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.selectedYear = btn.dataset.year;
+      renderYearsAndVersions();
+    });
+  });
+
+  const filtered = state.selectedYear
+    ? eraVersions.filter((v) => String(v.model_year) === state.selectedYear)
+    : eraVersions;
+
+  const container = document.getElementById("versionsContainer");
+
+  container.innerHTML = filtered
+    .map((v) => {
+      const sel = state.selectedVersion && state.selectedVersion.id === v.id ? "selected" : "";
+      const tags = [
+        v.displacement ? `${v.displacement}` : "",
+        v.valves || "",
+        v.aspiration !== "Aspirado" ? v.aspiration : "",
+        v.fuel,
+        v.transmission,
+      ].filter(Boolean);
+
+      return `
+        <button class="version-row ${sel}" data-ver-id="${v.id}">
+          <div style="min-width:0">
+            <div class="row-title">${v.model_year} • ${esc(v.version_name)}</div>
+            <div class="tech-mini-tags">
+              ${tags.map((t) => `<span class="tech-mini-tag">${esc(t)}</span>`).join("")}
+              <span class="tech-mini-tag">FIPE ${esc(v.fipe_code)}</span>
+            </div>
+          </div>
+          <div class="row-badges">
+            ${v.mapped_parts_count > 0 ? `<span class="tag-parts-ok">${v.mapped_parts_count} SKUs</span>` : ""}
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+
+  container.querySelectorAll(".version-row").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ver = state.versions.find((x) => x.id === Number(btn.dataset.verId));
+      if (ver) selectVersion(ver.id);
+    });
+  });
+}
+
+// ============================================================================
+// ETAPA 03 -> ETAPA 04 (VEÍCULO TRAVADO + ÁRVORE UNIVERSAL DE 10 SISTEMAS)
+// ============================================================================
+async function selectVersion(versionId, preserveSystemIndex = false) {
+  const tree = await apiGet(`/api/vehicles/${versionId}/tree`);
+  state.vehicleTree = tree;
+  state.selectedVersion = tree.vehicle;
+  if (!preserveSystemIndex) {
+    state.activeSystemIndex = 0;
+  }
+
+  updateStepperVisuals(4);
+  renderYearsAndVersions();
+  renderLockedVehicleBanner();
+  renderSystemsWorkspace();
+
+  document.getElementById("lockedVehicleBanner").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function renderLockedVehicleBanner() {
+  const v = state.vehicleTree.vehicle;
+  const ms = v.mechanical_specs || {};
+
+  document.getElementById("lockedVehicleBanner").classList.remove("hidden");
+  document.getElementById("btnToggleSelectorCollapse").classList.remove("hidden");
+
+  document.getElementById("lockedBrandAbbr").textContent = v.brand_abbr || v.brand_name.slice(0, 3).toUpperCase();
+  document.getElementById("lockedBodyType").textContent = v.body_category;
+  document.getElementById("lockedFipeCode").textContent = v.fipe_code;
+  document.getElementById("lockedModelYear").textContent = v.model_year;
+  document.getElementById("lockedFullTitle").textContent = `${v.brand_name} ${v.raw_model_name} (${v.model_year})`;
+
+  const specsItems = [
+    {
+      label: "Motorização & Combustível",
+      val: [v.displacement, v.valves, v.engine_family, v.aspiration, v.fuel].filter(Boolean).join(" • ") || v.fuel,
+    },
+    {
+      label: "Potência / Torque",
+      val: [v.power_hp, ms.torque_kgfm ? `${ms.torque_kgfm} kgfm` : ""].filter(Boolean).join(" • ") || "Padrão Montadora",
+    },
+    {
+      label: "Câmbio & Tração",
+      val: [v.transmission, ms.tracao || ""].filter(Boolean).join(" • "),
+    },
+    {
+      label: "Sistema de Direção",
+      val: ms.direcao || "Consultar aplicação",
+    },
+    {
+      label: "Freios Diant. / ABS",
+      val: [ms.freios_dianteiros, ms.freios_abs ? "Com ABS" : ""].filter(Boolean).join(" • ") || "Disco / Padrão série",
+    },
+    {
+      label: "Suspensão Dianteira",
+      val: ms.suspensao_dianteira || "Independente McPherson / Série",
+    },
+    {
+      label: "Valor Referência FIPE",
+      val: fmtMoney(v.fipe_price_brl),
+    },
+  ];
+
+  document.getElementById("mechanicalSpecsGrid").innerHTML = specsItems
+    .map(
+      (s) => `
+      <div class="mech-spec-box">
+        <div class="mech-spec-label">${esc(s.label)}</div>
+        <div class="mech-spec-val">${esc(s.val)}</div>
+      </div>`
+    )
+    .join("");
+}
+
+function renderSystemsWorkspace() {
+  const ws = document.getElementById("partsWorkspace");
+  ws.classList.remove("hidden");
+
+  const systems = state.vehicleTree.systems;
+  document.getElementById("workspacePartsSummary").innerHTML =
+    `<strong>${state.vehicleTree.total_linked_parts} SKUs vinculados</strong> neste veículo distribuídos nas <strong>10 divisões universais</strong>`;
+
+  const grid = document.getElementById("systemsBentoGrid");
+  grid.innerHTML = systems
+    .map((sy, idx) => {
+      const act = idx === state.activeSystemIndex ? "active" : "";
+      const hasSkus = sy.parts_count > 0 ? "has-skus" : "";
+      const iconSvg = SYSTEM_ICONS[sy.icon_name] || SYSTEM_ICONS.engine;
+      return `
+        <button class="system-bento-card ${act}" data-sys-idx="${idx}">
+          <div class="sys-card-top">
+            <div class="sys-icon-wrap">${iconSvg}</div>
+            <span class="sys-sku-badge ${hasSkus}">
+              ${sy.parts_count > 0 ? `${sy.parts_count} SKUs` : `${sy.subcategories_count} partes`}
+            </span>
+          </div>
+          <div>
+            <div class="sys-card-name">${esc(sy.name)}</div>
+            <div class="sys-card-meta">${sy.subcategories_count} subdivisões tradicionais</div>
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+
+  grid.querySelectorAll(".system-bento-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      state.activeSystemIndex = Number(card.dataset.sysIdx);
+      renderSystemsWorkspace();
+    });
+  });
+
+  renderActiveSystemSubcategories();
+}
+
+function renderActiveSystemSubcategories() {
+  const sy = state.vehicleTree.systems[state.activeSystemIndex];
+  if (!sy) return;
+
+  document.getElementById("activeSystemCodePill").textContent = `${sy.code} • TECDOC ${sy.tecdoc_assembly_group || "-"}`;
+  document.getElementById("activeSystemTitle").textContent = sy.name;
+  document.getElementById("activeSystemDesc").textContent = sy.short_desc;
+
+  // Sugestão inteligente de herança caso este ano tenha 0 peças mas anos irmãos tenham
+  const suggBar = document.getElementById("inheritanceSuggestionBar");
+  const donors = state.vehicleTree.donor_candidates || [];
+  if (state.vehicleTree.total_linked_parts === 0 && donors.length > 0) {
+    const best = donors[0];
+    suggBar.classList.remove("hidden");
+    suggBar.innerHTML = `
+      <div>
+        <strong>⚡ Sugestão de Herança Inteligente:</strong> Este ano/versão ainda não possui SKUs vinculados, mas encontramos
+        <strong>${best.parts_count} peças</strong> mapeadas em <em>${best.model_year} • ${esc(best.version_name)}</em>.
+      </div>
+      <button class="btn btn-primary btn-sm" id="btnQuickInheritBest">Clonar ${best.parts_count} Peças em 1 Clique</button>
+    `;
+    document.getElementById("btnQuickInheritBest").addEventListener("click", async () => {
+      const res = await apiPost("/api/inherit", {
+        source_version_id: best.id,
+        target_version_id: state.selectedVersion.id,
+      });
+      showToast(`${res.copied_applications} peças herdadas com sucesso!`);
+      await selectVersion(state.selectedVersion.id, true);
+    });
+  } else {
+    suggBar.classList.add("hidden");
+  }
+
+  let subcats = sy.subcategories;
+  if (state.subcatFilterMode === "with_parts") {
+    subcats = subcats.filter((s) => s.parts_count > 0);
+  } else if (state.subcatFilterMode === "empty") {
+    subcats = subcats.filter((s) => s.parts_count === 0);
+  }
+
+  const q = state.subcatSearchQuery.trim().toLowerCase();
+  if (q) {
+    subcats = subcats.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.code.toLowerCase().includes(q) ||
+        s.parts.some(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.distributor_sku.toLowerCase().includes(q) ||
+            p.oem_code.toLowerCase().includes(q) ||
+            p.manufacturer_brand.toLowerCase().includes(q) ||
+            p.manufacturer_code.toLowerCase().includes(q)
+        )
+    );
+  }
+
+  const listEl = document.getElementById("subcategoriesList");
+  if (!subcats.length) {
+    listEl.innerHTML = `<div class="empty-sandbox-hint"><p>Nenhuma parte encontrada com o filtro selecionado.</p></div>`;
+    return;
+  }
+
+  listEl.innerHTML = subcats
+    .map((sc) => {
+      const hasCls = sc.parts_count > 0 ? "has-parts" : "";
+      const cardsHtml = sc.parts.length
+        ? `<div class="parts-cards-grid">
+            ${sc.parts
+              .map((p) => {
+                const eqPreview = (p.cross_refs || [])
+                  .slice(0, 3)
+                  .map((c) => `${esc(c.brand_name)} ${esc(c.ref_code)}`)
+                  .join(" • ");
+                return `
+                  <div class="part-sku-card">
+                    <div>
+                      <div class="part-card-head">
+                        <span class="part-mfr-pill">${esc(p.manufacturer_brand)} • ${esc(p.manufacturer_code)}</span>
+                        <span class="part-stock-pill">${p.stock_qty} ${esc(p.unit)}</span>
+                      </div>
+                      <div class="part-card-title">${esc(p.name)}</div>
+                    </div>
+                    <div class="part-codes-grid">
+                      <span class="code-chip">SKU: <strong>${esc(p.distributor_sku)}</strong></span>
+                      ${p.oem_code ? `<span class="code-chip">OEM: <strong>${esc(p.oem_code)}</strong></span>` : ""}
+                      <span class="code-chip">Posição: <strong>${esc(p.position)}</strong></span>
+                    </div>
+                    ${p.application_notes ? `<div class="part-cross-preview">Obs: ${esc(p.application_notes)}</div>` : ""}
+                    ${eqPreview ? `<div class="part-cross-preview">Equiv.: ${eqPreview}</div>` : ""}
+                    <div class="part-card-foot">
+                      <span class="part-price">${fmtMoney(p.wholesale_price_brl)}</span>
+                      <button class="btn btn-outline btn-sm btn-open-interchange" data-part-id="${p.part_id}">
+                        Ficha & Serve Também Em →
+                      </button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>`
+        : "";
+
+      return `
+        <div class="subcat-block ${hasCls}">
+          <div class="subcat-top-bar">
+            <div class="subcat-title-wrap">
+              <span class="subcat-code-tag">${esc(sc.code)}</span>
+              <span class="subcat-name">${esc(sc.name)}</span>
+              <span class="subcat-tech-hint">Posição: ${esc(sc.typical_positions)} • Troca ref.: ${esc(sc.replacement_interval_km)} • Fraga ${esc(sc.fraga_group_code)}</span>
+            </div>
+            <button class="btn btn-outline btn-sm btn-add-sku" data-sc-id="${sc.id}" data-sc-name="${esc(sc.name)}" data-sc-pos="${esc(sc.typical_positions)}">
+              + Cadastrar / Vincular SKU
+            </button>
+          </div>
+          ${cardsHtml}
+        </div>
+      `;
+    })
+    .join("");
+
+  listEl.querySelectorAll(".btn-open-interchange").forEach((btn) => {
+    btn.addEventListener("click", () => openPartDrawer(Number(btn.dataset.partId)));
+  });
+
+  listEl.querySelectorAll(".btn-add-sku").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      openAddPartModal(Number(btn.dataset.scId), btn.dataset.scName, btn.dataset.scPos)
+    );
+  });
+}
+
+// ============================================================================
+// GAVETA DE INTERCAMBIALIDADE ("SERVE TAMBÉM EM") & CROSS-REFERENCE
+// ============================================================================
+async function openPartDrawer(partId) {
+  const data = await apiGet(`/api/parts/${partId}/interchangeability`);
+  const p = data.part;
+  const fams = data.compatible_families || [];
+
+  document.getElementById("drawerSubcatCode").textContent = `${p.subcategory_code} • ${p.system_name}`;
+  document.getElementById("drawerPartTitle").textContent = `${p.manufacturer_brand} ${p.manufacturer_code}`;
+
+  const specsEntries = Object.entries(p.specs || {});
+  const specsHtml = specsEntries.length
+    ? specsEntries
+        .map(([k, v]) => `<span class="code-chip">${esc(k)}: <strong>${esc(v)}</strong></span>`)
+        .join("")
+    : `<span class="muted-text">Padrão dimensional original OEM</span>`;
+
+  const crossHtml = (p.cross_refs || []).length
+    ? p.cross_refs
+        .map(
+          (c) =>
+            `<span class="code-chip">[${esc(c.ref_type)}] ${esc(c.brand_name)}: <strong>${esc(c.ref_code)}</strong></span>`
+        )
+        .join("")
+    : `<span class="muted-text">Sem códigos cruzados adicionais</span>`;
+
+  document.getElementById("drawerBodyContent").innerHTML = `
+    <div class="drawer-section">
+      <h3 style="font-size:1.05rem;margin-bottom:8px">${esc(p.name)}</h3>
+      <div class="part-codes-grid" style="margin-bottom:10px">
+        <span class="code-chip">SKU Distribuidor: <strong>${esc(p.distributor_sku)}</strong></span>
+        ${p.oem_code ? `<span class="code-chip">OEM Original: <strong>${esc(p.oem_code)}</strong></span>` : ""}
+        ${p.tecdoc_article_id ? `<span class="code-chip">TecDoc: <strong>${esc(p.tecdoc_article_id)}</strong></span>` : ""}
+        ${p.fraga_part_id ? `<span class="code-chip">Fraga: <strong>${esc(p.fraga_part_id)}</strong></span>` : ""}
+      </div>
+      <div style="display:flex;gap:16px;align-items:center">
+        <span class="part-price">${fmtMoney(p.wholesale_price_brl)}</span>
+        <span class="part-stock-pill">Estoque: ${p.stock_qty} ${esc(p.unit)}</span>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <h4>Medidas & Especificações Técnicas</h4>
+      <div class="part-codes-grid">${specsHtml}</div>
+    </div>
+
+    <div class="drawer-section">
+      <h4>Códigos Equivalentes (Cross-Reference)</h4>
+      <div class="part-codes-grid">${crossHtml}</div>
+    </div>
+
+    <div class="drawer-section">
+      <h4>Intercambialidade — Serve Também Em (${fams.length} Famílias de Veículos)</h4>
+      ${
+        fams.length
+          ? fams
+              .map(
+                (f) => `
+                <div class="compat-vehicle-item">
+                  <div>
+                    <div class="row-title">${esc(f.brand_name)} ${esc(f.family_name)} (${f.year_from}–${f.year_to})</div>
+                    <div class="row-subtitle">${f.versions_matched} versões compatíveis • ${esc(f.fuels)} • ${esc(f.position)}</div>
+                  </div>
+                  <button class="btn btn-outline btn-sm btn-jump-compat" data-brand-id="${f.brand_id}" data-fam-id="${f.family_id}">
+                    Abrir Veículo
+                  </button>
+                </div>`
+              )
+              .join("")
+          : `<p class="muted-text">Nenhum veículo vinculado ainda.</p>`
+      }
+    </div>
+  `;
+
+  document.querySelectorAll(".btn-jump-compat").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      document.getElementById("partDrawerBackdrop").classList.add("hidden");
+      const b = state.allBrands.find((x) => x.id === Number(btn.dataset.brandId));
+      if (b) {
+        state.selectorCollapsed = false;
+        document.getElementById("selectorBentoGrid").classList.remove("collapsed");
+        await selectBrand(b, Number(btn.dataset.famId));
+      }
+    });
+  });
+
+  document.getElementById("partDrawerBackdrop").classList.remove("hidden");
+}
+
+// ============================================================================
+// STEPPER & NAVEGAÇÃO VISUAL DAS SANDBOXES
+// ============================================================================
+function updateStepperVisuals(activeStep) {
+  const s1 = document.getElementById("sandboxStep1");
+  const s2 = document.getElementById("sandboxStep2");
+  const s3 = document.getElementById("sandboxStep3");
+
+  s1.className = "sandbox-card " + (activeStep === 1 ? "active-step" : "completed-step");
+  s2.className =
+    "sandbox-card " +
+    (activeStep < 2 ? "locked-step" : activeStep === 2 ? "active-step" : "completed-step");
+  s3.className =
+    "sandbox-card " +
+    (activeStep < 3 ? "locked-step" : activeStep === 3 ? "active-step" : "completed-step");
+
+  const c1 = document.getElementById("crumbStep1");
+  const c2 = document.getElementById("crumbStep2");
+  const c3 = document.getElementById("crumbStep3");
+  const c4 = document.getElementById("crumbStep4");
+
+  document.getElementById("crumbBrandText").textContent = state.selectedBrand
+    ? state.selectedBrand.display_name
+    : "Escolher Montadora";
+  document.getElementById("crumbFamilyText").textContent = state.selectedFamily
+    ? state.selectedFamily.name
+    : "Modelo / Família";
+  document.getElementById("crumbVersionText").textContent = state.selectedVersion
+    ? `${state.selectedVersion.model_year} • ${state.selectedVersion.version_name.slice(0, 26)}`
+    : "Ano (2000+) & Versão";
+
+  c2.disabled = !state.selectedBrand;
+  c3.disabled = !state.selectedFamily;
+  c4.disabled = !state.selectedVersion;
+
+  [c1, c2, c3, c4].forEach((c, idx) => {
+    const num = idx + 1;
+    c.classList.toggle("active", num === activeStep);
+    c.classList.toggle("done", num < activeStep);
+  });
+}
+
+// ============================================================================
+// CADASTRO DIRETO DE SKU, IMPORTAÇÃO CSV/XLSX, TECDOC & SYNC ANUAL
+// ============================================================================
+function openAddPartModal(subcatId, subcatName, defaultPos) {
+  document.getElementById("formSubcategoryId").value = subcatId;
+  document.getElementById("addPartModalTitle").textContent = `Vincular Peça em: ${subcatName}`;
+  document.getElementById("formPosition").value = defaultPos || "Dianteiro";
+  if (state.selectedFamily && state.selectedVersion) {
+    document.getElementById("formFamilyLabel").textContent =
+      `${state.selectedVersion.brand_name} ${state.selectedFamily.name}`;
+    document.getElementById("formYearFrom").value = state.selectedFamily.min_year || 2015;
+    document.getElementById("formYearTo").value = state.selectedFamily.max_year || 2026;
+  }
+  document.getElementById("addPartModalBackdrop").classList.remove("hidden");
+}
+
+async function refreshSyncLogs() {
+  const logs = await apiGet("/api/sync/logs");
+  const box = document.getElementById("syncLogsContainer");
+  box.innerHTML = `
+    <table class="logs-table">
+      <thead>
+        <tr>
+          <th>Data/Hora</th>
+          <th>Operação</th>
+          <th>Status</th>
+          <th>Resumo</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${logs
+          .map(
+            (l) => `
+          <tr>
+            <td>${esc(l.finished_at || l.started_at)}</td>
+            <td><strong>${esc(l.sync_type)}</strong></td>
+            <td>${esc(l.status)}</td>
+            <td>${esc(l.summary)}</td>
+          </tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+function setupEventListeners() {
+  // Seletor de Segmento (Carros/Picapes | Motos | Caminhões/Pesados)
+  document.querySelectorAll("#segmentTypeChips .chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      state.activeSegment = chip.dataset.vtype;
+      document.querySelectorAll("#segmentTypeChips .chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      renderBrands();
+    });
+  });
+
+  // Seletor de Era (2000+ padrão vs 1981+ completo)
+  document.querySelectorAll("#eraFilterPills .mini-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      state.eraFilter = pill.dataset.era;
+      document.querySelectorAll("#eraFilterPills .mini-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      if (state.selectedFamily) renderYearsAndVersions();
+    });
+  });
+
+  // Filtros de Marca
+  document.getElementById("brandFilterInput").addEventListener("input", renderBrands);
+  document.getElementById("btnFilterPopularBrands").addEventListener("click", () => {
+    state.showOnlyPopularBrands = true;
+    document.getElementById("btnFilterPopularBrands").classList.add("active");
+    document.getElementById("btnFilterAllBrands").classList.remove("active");
+    renderBrands();
+  });
+  document.getElementById("btnFilterAllBrands").addEventListener("click", () => {
+    state.showOnlyPopularBrands = false;
+    document.getElementById("btnFilterAllBrands").classList.add("active");
+    document.getElementById("btnFilterPopularBrands").classList.remove("active");
+    renderBrands();
+  });
+
+  // Filtros de Família / Carroceria
+  document.getElementById("familyFilterInput").addEventListener("input", renderFamilies);
+  document.querySelectorAll("#bodyCategoryChips .chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      state.selectedCategory = chip.dataset.cat;
+      document.querySelectorAll("#bodyCategoryChips .chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      renderFamilies();
+    });
+  });
+
+  // Filtros de Subcategorias
+  document.querySelectorAll("#subcatFilterTabs .tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.subcatFilterMode = btn.dataset.mode;
+      document.querySelectorAll("#subcatFilterTabs .tab-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderActiveSystemSubcategories();
+    });
+  });
+  document.getElementById("subcatQuickFilter").addEventListener("input", (e) => {
+    state.subcatSearchQuery = e.target.value;
+    renderActiveSystemSubcategories();
+  });
+
+  // Colapsar / Expandir Sandboxes Superiores
+  const toggleBtn = document.getElementById("btnToggleSelectorCollapse");
+  toggleBtn.addEventListener("click", () => {
+    state.selectorCollapsed = !state.selectorCollapsed;
+    document.getElementById("selectorBentoGrid").classList.toggle("collapsed", state.selectorCollapsed);
+    toggleBtn.textContent = state.selectorCollapsed ? "Expandir Seleção ▼" : "Recolher Seleção ▲";
+  });
+
+  document.getElementById("btnChangeVehicle").addEventListener("click", () => {
+    state.selectorCollapsed = false;
+    document.getElementById("selectorBentoGrid").classList.remove("collapsed");
+    toggleBtn.textContent = "Recolher Seleção ▲";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  document.getElementById("btnResetHome").addEventListener("click", () => {
+    state.selectorCollapsed = false;
+    document.getElementById("selectorBentoGrid").classList.remove("collapsed");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  // Fechar Drawer & Modais
+  document.getElementById("btnCloseDrawer").addEventListener("click", () => {
+    document.getElementById("partDrawerBackdrop").classList.add("hidden");
+  });
+  document.getElementById("partDrawerBackdrop").addEventListener("click", (e) => {
+    if (e.target.id === "partDrawerBackdrop") e.target.classList.add("hidden");
+  });
+  document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById(btn.dataset.closeModal).classList.add("hidden");
+    });
+  });
+
+  // Busca Global Omnibox (Ctrl+K)
+  const searchInput = document.getElementById("globalSearchInput");
+  const dropdown = document.getElementById("globalSearchDropdown");
+  let searchTimer = null;
+
+  window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    } else if (e.key === "Escape") {
+      dropdown.classList.add("hidden");
+      document.getElementById("partDrawerBackdrop").classList.add("hidden");
+    }
+  });
+
+  searchInput.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    const q = searchInput.value.trim();
+    if (q.length < 2) {
+      dropdown.classList.add("hidden");
+      return;
+    }
+    searchTimer = setTimeout(async () => {
+      const res = await apiGet(`/api/search?q=${encodeURIComponent(q)}`);
+      if (!res.vehicles.length && !res.parts.length) {
+        dropdown.innerHTML = `<div class="search-group-title">Nenhum resultado encontrado para "${esc(q)}"</div>`;
+        dropdown.classList.remove("hidden");
+        return;
+      }
+
+      let html = "";
+      if (res.vehicles.length) {
+        html += `<div class="search-group-title">Veículos (2000–2027)</div>`;
+        html += res.vehicles
+          .map(
+            (v) => `
+            <div class="search-result-item" data-jump-brand="${v.brand_id}" data-jump-fam="${v.family_id}">
+              <div>
+                <div class="search-result-main">${esc(v.brand_name)} ${esc(v.family_name)}</div>
+                <div class="search-result-sub">${esc(v.body_category)} • ${v.min_year} a ${v.max_year} (${v.versions_count} versões)</div>
+              </div>
+              <span class="tag-cat">Abrir Modelo →</span>
+            </div>`
+          )
+          .join("");
+      }
+      if (res.parts.length) {
+        html += `<div class="search-group-title">Peças, SKUs & Códigos OEM / Equivalentes</div>`;
+        html += res.parts
+          .map(
+            (p) => `
+            <div class="search-result-item" data-jump-part="${p.part_id}">
+              <div>
+                <div class="search-result-main">${esc(p.manufacturer_brand)} ${esc(p.manufacturer_code)} — ${esc(p.name)}</div>
+                <div class="search-result-sub">SKU: ${esc(p.distributor_sku)} ${p.oem_code ? "• OEM: " + esc(p.oem_code) : ""} • ${esc(p.subcategory_name)}</div>
+              </div>
+              <span class="tag-parts-ok">${fmtMoney(p.wholesale_price_brl)}</span>
+            </div>`
+          )
+          .join("");
+      }
+
+      dropdown.innerHTML = html;
+      dropdown.classList.remove("hidden");
+
+      dropdown.querySelectorAll("[data-jump-fam]").forEach((el) => {
+        el.addEventListener("click", async () => {
+          dropdown.classList.add("hidden");
+          const b = state.allBrands.find((x) => x.id === Number(el.dataset.jumpBrand));
+          if (b) {
+            state.selectorCollapsed = false;
+            document.getElementById("selectorBentoGrid").classList.remove("collapsed");
+            await selectBrand(b, Number(el.dataset.jumpFam));
+          }
+        });
+      });
+
+      dropdown.querySelectorAll("[data-jump-part]").forEach((el) => {
+        el.addEventListener("click", () => {
+          dropdown.classList.add("hidden");
+          openPartDrawer(Number(el.dataset.jumpPart));
+        });
+      });
+    }, 180);
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".omnibox-wrapper")) {
+      dropdown.classList.add("hidden");
+    }
+  });
+
+  // Form Cadastrar/Vincular Nova Peça
+  document.getElementById("addPartForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      subcategory_id: Number(document.getElementById("formSubcategoryId").value),
+      distributor_sku: document.getElementById("formSku").value,
+      unit: document.getElementById("formUnit").value,
+      name: document.getElementById("formPartName").value,
+      manufacturer_brand: document.getElementById("formMfrBrand").value,
+      manufacturer_code: document.getElementById("formMfrCode").value,
+      oem_code: document.getElementById("formOemCode").value,
+      wholesale_price_brl: document.getElementById("formPrice").value,
+      stock_qty: document.getElementById("formStock").value,
+      position: document.getElementById("formPosition").value,
+      cross_refs_text: document.getElementById("formCrossRefs").value,
+      tecdoc_article_id: document.getElementById("formTecdocId").value,
+      fraga_part_id: document.getElementById("formFragaId").value,
+      application_notes: document.getElementById("formAppNotes").value,
+      vehicle_version_id: state.selectedVersion ? state.selectedVersion.id : null,
+      apply_family_year_range: document.getElementById("formApplyRange").checked,
+      year_from: document.getElementById("formYearFrom").value,
+      year_to: document.getElementById("formYearTo").value,
+    };
+
+    const res = await apiPost("/api/parts/create-and-link", payload);
+    document.getElementById("addPartModalBackdrop").classList.add("hidden");
+    e.target.reset();
+    showToast(`Peça cadastrada e vinculada a ${res.linked_vehicles} versões!`);
+    await loadStats();
+    if (state.selectedVersion) {
+      await selectVersion(state.selectedVersion.id, true);
+    }
+  });
+
+  // Modal Importação CSV / Excel & Conector TecDoc/Fraga
+  const sampleTecdocPayload = {
+    articles: [
+      {
+        distributor_sku: "TD-BOSCH-991",
+        tecdoc_article_id: "0986494660",
+        fraga_part_id: "FRG-45991",
+        tecdoc_generic_article_id: "402",
+        brand: "Bosch",
+        manufacturer_code: "0986494660",
+        oem_code: "2Q0698151E",
+        name: "Pastilha de Freio Dianteira Plataforma MQB TSI (Via Conector TecDoc)",
+        price: 164.9,
+        stock: 52,
+        cross_references: [
+          { type: "TECDOC", brand: "TRW", code: "GDB2155" },
+          { type: "FRAGA", brand: "Cobreq", code: "N-2019" },
+        ],
+        linkages: [
+          { fipe_code: "005490-9", year_from: 2018, year_to: 2027, position: "Dianteiro", notes: "Homologado TecDoc" },
+        ],
+      },
+    ],
+  };
+  document.getElementById("tecdocJsonInput").value = JSON.stringify(sampleTecdocPayload, null, 2);
+
+  document.getElementById("btnOpenImportModal").addEventListener("click", () => {
+    document.getElementById("importModalBackdrop").classList.remove("hidden");
+  });
+
+  document.getElementById("spreadsheetFileInput").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let binary = "";
+    for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+    const b64 = btoa(binary);
+
+    const resBox = document.getElementById("spreadsheetImportResult");
+    resBox.textContent = "Processando planilha...";
+    resBox.classList.remove("hidden");
+
+    const res = await apiPost("/api/import/spreadsheet", {
+      filename: file.name,
+      content_base64: b64,
+    });
+    resBox.textContent = res.summary;
+    showToast("Planilha importada com sucesso!");
+    await loadStats();
+    if (state.selectedVersion) await selectVersion(state.selectedVersion.id, true);
+  });
+
+  document.getElementById("btnRunTecdocImport").addEventListener("click", async () => {
+    const raw = document.getElementById("tecdocJsonInput").value;
+    const parsed = JSON.parse(raw);
+    const res = await apiPost("/api/import/tecdoc-fraga", parsed);
+    const box = document.getElementById("tecdocImportResult");
+    box.textContent = `Processado com sucesso: ${res.articles_processed} artigos TecDoc/Fraga e ${res.applications_linked} veículos vinculados.`;
+    box.classList.remove("hidden");
+    await loadStats();
+    if (state.selectedVersion) await selectVersion(state.selectedVersion.id, true);
+  });
+
+  // Modal Sincronização Anual
+  document.getElementById("btnOpenSyncModal").addEventListener("click", async () => {
+    document.getElementById("syncModalBackdrop").classList.remove("hidden");
+    await refreshSyncLogs();
+  });
+
+  document.getElementById("btnExecuteAnnualSync").addEventListener("click", async () => {
+    const btn = document.getElementById("btnExecuteAnnualSync");
+    btn.disabled = true;
+    btn.textContent = "Sincronizando...";
+    try {
+      const brandId = document.getElementById("syncBrandSelect").value;
+      const res = await apiPost("/api/sync/annual", { brand_id: brandId || null });
+      const box = document.getElementById("annualSyncResultBox");
+      box.textContent = res.summary;
+      box.classList.remove("hidden");
+      await loadStats();
+      await loadBrands();
+      await refreshSyncLogs();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Executar Sincronização Agora";
+    }
+  });
+
+  // Modal Herança entre Anos
+  document.getElementById("btnOpenInheritModal").addEventListener("click", () => {
+    if (!state.selectedVersion) return;
+    document.getElementById("inheritTargetLabel").textContent =
+      `${state.selectedVersion.brand_name} ${state.selectedVersion.raw_model_name} (${state.selectedVersion.model_year})`;
+    const donors = state.vehicleTree.donor_candidates || [];
+    const listEl = document.getElementById("inheritDonorsList");
+    if (!donors.length) {
+      listEl.innerHTML = `<p class="muted-text">Outras versões desta família ainda não possuem peças adicionais para clonar.</p>`;
+    } else {
+      listEl.innerHTML = donors
+        .map(
+          (d) => `
+          <div class="donor-item">
+            <div>
+              <div class="row-title">${d.model_year} • ${esc(d.version_name)} (${esc(d.fuel)})</div>
+              <div class="row-subtitle">${d.parts_count} peças mapeadas prontas para cópia</div>
+            </div>
+            <button class="btn btn-primary btn-sm btn-copy-donor" data-src-id="${d.id}">Clonar Agora</button>
+          </div>`
+        )
+        .join("");
+
+      listEl.querySelectorAll(".btn-copy-donor").forEach((b) => {
+        b.addEventListener("click", async () => {
+          const res = await apiPost("/api/inherit", {
+            source_version_id: Number(b.dataset.srcId),
+            target_version_id: state.selectedVersion.id,
+          });
+          document.getElementById("inheritModalBackdrop").classList.add("hidden");
+          showToast(`${res.copied_applications} aplicações clonadas!`);
+          await selectVersion(state.selectedVersion.id, true);
+        });
+      });
+    }
+    document.getElementById("inheritModalBackdrop").classList.remove("hidden");
+  });
+
+  document.getElementById("btnAutoInheritWholeFamily").addEventListener("click", async () => {
+    if (!state.selectedFamily) return;
+    const res = await apiPost("/api/inherit-family", { family_id: state.selectedFamily.id });
+    document.getElementById("inheritModalBackdrop").classList.add("hidden");
+    showToast(`Propagadas ${res.copied_applications} aplicações entre anos consecutivos da família!`);
+    await loadStats();
+    if (state.selectedVersion) await selectVersion(state.selectedVersion.id, true);
+  });
+}
+
+function setupLayoutLab() {
+  const panel = document.getElementById("layoutLabPanel");
+  const toggle = document.getElementById("btnToggleLayoutLab");
+  const close = document.getElementById("btnCloseLayoutLab");
+  const notesEl = document.getElementById("labFeedbackNotes");
+
+  if (!panel || !toggle) return;
+
+  notesEl.value = localStorage.getItem("autopecas_ui_feedback_notes") || "";
+  notesEl.addEventListener("input", () => {
+    localStorage.setItem("autopecas_ui_feedback_notes", notesEl.value);
+  });
+
+  toggle.addEventListener("click", () => panel.classList.toggle("hidden"));
+  close.addEventListener("click", () => panel.classList.add("hidden"));
+
+  document.querySelectorAll("#labSelectorLayoutPills .mini-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#labSelectorLayoutPills .mini-pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const mode = btn.dataset.layout;
+      const grid = document.getElementById("selectorBentoGrid");
+      grid.classList.remove("layout-stack");
+      document.body.classList.remove("mode-sidebar-layout");
+      if (mode === "stack") grid.classList.add("layout-stack");
+      if (mode === "sidebar") document.body.classList.add("mode-sidebar-layout");
+      showToast(`Layout alterado: ${btn.textContent}`);
+    });
+  });
+
+  document.querySelectorAll("#labSystemsGridPills .mini-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#labSystemsGridPills .mini-pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const sysGrid = document.getElementById("systemsBentoGrid");
+      sysGrid.classList.toggle("sys-cols-2", btn.dataset.sysgrid === "cols2");
+    });
+  });
+
+  document.getElementById("btnCopyLabNotes").addEventListener("click", async () => {
+    const activeLayout = document.querySelector("#labSelectorLayoutPills .mini-pill.active")?.textContent || "";
+    const activeSys = document.querySelector("#labSystemsGridPills .mini-pill.active")?.textContent || "";
+    const txt = `[Feedback UI AUTOPEÇAS]\nLayout preferido: ${activeLayout} | Sistemas: ${activeSys}\nObservações:\n${notesEl.value || "(Sem notas adicionais)"}`;
+    await navigator.clipboard.writeText(txt);
+    showToast("Anotações copiadas! Basta colar no chat.");
+  });
+}
+
+(async function init() {
+  setupEventListeners();
+  setupLayoutLab();
+  await Promise.all([loadStats(), loadBrands()]);
+})();
