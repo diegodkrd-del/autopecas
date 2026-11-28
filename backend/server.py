@@ -32,6 +32,16 @@ from wms_nfe import (
     get_staged_nfe_detail,
     parse_and_stage_nfe_xml,
 )
+from store_hub import (
+    create_sale_order,
+    ensure_store_hub_schema,
+    flush_outbox_queue,
+    get_accounting_and_inout_dashboard,
+    get_lan_network_info,
+    get_store_settings,
+    trigger_remote_git_update,
+    update_store_settings,
+)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "data", "autoencyclo.sqlite")
@@ -42,7 +52,7 @@ def get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    ensure_wms_schema(conn)
+    ensure_store_hub_schema(conn)
     return conn
 
 
@@ -657,6 +667,74 @@ class AutoEncycloHandler(BaseHTTPRequestHandler):
                 self._send_json(get_staged_nfe_detail(conn, int(m_nfe_det.group(1))))
                 return
 
+            # ----------------------------------------------------------------
+            # ROTAS FASES B, C, D e E: PDV BALCÃO, CONTÁBIL/IN-OUT, E-COMMERCE & SERVIDOR CENTRAL
+            # ----------------------------------------------------------------
+            if path == "/api/hub/dashboard":
+                dash = get_accounting_and_inout_dashboard(conn)
+                dash["settings"] = get_store_settings(conn)
+                dash["network"] = get_lan_network_info(int(os.environ.get("PORT", "8765")))
+                dash["outbox_pending"] = conn.execute(
+                    "SELECT COUNT(*) FROM sync_outbox_queue WHERE status = 'PENDING'"
+                ).fetchone()[0]
+                self._send_json(dash)
+                return
+
+            if path == "/api/hub/pos-products":
+                q = (qs.get("q") or "").strip().lower()
+                like_q = f"%{q}%"
+                rows = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT p.id, p.distributor_sku, p.name, p.manufacturer_brand, p.manufacturer_code,
+                               p.oem_code, p.ean_gtin, p.unit, p.stock_qty, p.min_stock,
+                               p.cost_price_brl, p.wholesale_price_brl,
+                               COALESCE(sl.code, 'BALCÃO') AS shelf_code,
+                               COALESCE(sl.aisle_label, '') AS shelf_aisle_label,
+                               sc.name AS subcategory_name
+                        FROM parts p
+                        JOIN part_subcategories sc ON sc.id = p.subcategory_id
+                        LEFT JOIN shelf_locations sl ON sl.id = p.shelf_location_id
+                        WHERE (? = '' OR LOWER(p.name) LIKE ? OR LOWER(p.distributor_sku) LIKE ?
+                               OR LOWER(p.manufacturer_code) LIKE ? OR LOWER(p.oem_code) LIKE ?
+                               OR p.ean_gtin = ?)
+                        ORDER BY p.stock_qty DESC, p.name ASC
+                        LIMIT 50
+                        """,
+                        (q, like_q, like_q, like_q, like_q, q),
+                    ).fetchall()
+                ]
+                self._send_json(rows)
+                return
+
+            if path == "/api/ecommerce/catalog":
+                settings = get_store_settings(conn)
+                items = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT p.id, p.distributor_sku, p.name, p.manufacturer_brand, p.manufacturer_code,
+                               p.oem_code, p.unit, p.stock_qty, p.wholesale_price_brl,
+                               sc.name AS subcategory_name, sy.name AS system_name
+                        FROM parts p
+                        JOIN part_subcategories sc ON sc.id = p.subcategory_id
+                        JOIN part_systems sy ON sy.id = sc.system_id
+                        WHERE p.stock_qty > 0
+                        ORDER BY p.stock_qty DESC, p.name ASC
+                        """
+                    ).fetchall()
+                ]
+                self._send_json(
+                    {
+                        "store_name": settings.get("ecommerce_title") or settings.get("store_trade_name"),
+                        "whatsapp": settings.get("store_whatsapp"),
+                        "city_uf": settings.get("store_city_uf"),
+                        "items": items,
+                    }
+                )
+                return
+
             self._send_json({"error": f"Endpoint não encontrado: {path}"}, status=404)
         finally:
             conn.close()
@@ -862,7 +940,27 @@ class AutoEncycloHandler(BaseHTTPRequestHandler):
                 overrides = payload.get("items") or []
                 res = confirm_nfe_putaway_and_stock(conn, nfe_id, overrides)
                 rebuild_fts_index(conn)
+                flush_outbox_queue(conn)
                 self._send_json(res)
+                return
+
+            if path == "/api/hub/pos-checkout":
+                res = create_sale_order(conn, payload)
+                self._send_json(res)
+                return
+
+            if path == "/api/hub/settings":
+                updated = update_store_settings(conn, payload)
+                sync_res = flush_outbox_queue(conn)
+                self._send_json({"ok": True, "settings": updated, "sync_result": sync_res})
+                return
+
+            if path == "/api/hub/flush-sync":
+                self._send_json(flush_outbox_queue(conn))
+                return
+
+            if path == "/api/hub/remote-update":
+                self._send_json(trigger_remote_git_update(BASE_DIR))
                 return
 
             self._send_json({"error": f"Rota POST desconhecida: {path}"}, status=404)
@@ -870,16 +968,21 @@ class AutoEncycloHandler(BaseHTTPRequestHandler):
             conn.close()
 
 
-def run_server(host: str = "127.0.0.1", port: int = 8765) -> None:
+def run_server(host: str = "0.0.0.0", port: int = 8765) -> None:
     if not os.path.exists(DB_PATH):
         print("[AVISO] Banco não encontrado. Construindo automaticamente...")
         from build_database import build_database
         build_database()
 
+    net = get_lan_network_info(port)
     server = ThreadingHTTPServer((host, port), AutoEncycloHandler)
     print(f"==================================================================")
-    print(f" AutoEncyclo B2B — Enciclopédia de Veículos (2000–2027) & Autopeças")
-    print(f" Servidor online em: http://{host}:{port}")
+    print(f" AUTOPEÇAS PRO SERVER — Servidor Central LAN & Offline-First")
+    print(f" Acesso neste PC:       {net['local_url']}")
+    for u in net["lan_urls"]:
+        print(f" Acesso Balcões Wi-Fi:  {u}")
+    if net["tailscale_remote_url"]:
+        print(f" Acesso Remoto Seguro:  {net['tailscale_remote_url']}")
     print(f"==================================================================")
     try:
         server.serve_forever()

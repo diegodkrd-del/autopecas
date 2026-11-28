@@ -5,3 +5,4 @@ data/raw/
 data/autoencyclo.sqlite
 data/autoencyclo.sqlite-wal
 data/autoencyclo.sqlite-shm
+dist/

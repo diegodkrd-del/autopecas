@@ -67,13 +67,22 @@
       <div class="module-nav-inner">
         <div class="module-tabs" id="mainModuleTabs">
           <button class="module-tab active" data-view="catalog">
-            <span>🔍 Enciclopédia & Balcão (52.441 Veículos)</span>
+            <span>🔍 Enciclopédia (52.441)</span>
+          </button>
+          <button class="module-tab" data-view="pos">
+            <span>🛒 PDV Balcão <strong id="posCartCountBadge"></strong></span>
           </button>
           <button class="module-tab" data-view="nfe">
-            <span>📄 Entrada de Nota Fiscal (XML) & Guarda</span>
+            <span>📄 Entrada NF-e (XML)</span>
           </button>
           <button class="module-tab" data-view="wms">
-            <span>🗄️ Mapa de Prateleiras (WMS) & Estoque</span>
+            <span>🗄️ Prateleiras (WMS)</span>
+          </button>
+          <button class="module-tab" data-view="accounting">
+            <span>📊 Contábil, IN-OUT & Sheets</span>
+          </button>
+          <button class="module-tab" data-view="serverhub">
+            <span>🌐 E-commerce & Servidor</span>
           </button>
         </div>
         <div class="offline-status-pill" id="offlineOutboxBadge" title="Funciona 100% sem internet e sincroniza automaticamente quando online">
@@ -322,6 +331,235 @@
       <div class="wms-kpi-strip" id="wmsKpiStrip"></div>
       <div class="wms-aisle-filters" id="wmsAisleFilters"></div>
       <div class="wms-shelves-grid" id="wmsShelvesGrid"></div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- MÓDULO FASE B: FRENTE DE BALCÃO / PDV RÁPIDO OFFLINE-FIRST + OLIST     -->
+    <!-- ====================================================================== -->
+    <section id="viewPosSection" class="hidden">
+      <div class="wms-top-banner">
+        <div>
+          <span class="step-pill step-pill-blue">FASE B • PONTO DE VENDA OFFLINE-FIRST + INTEGRAÇÃO OLIST ERP</span>
+          <h2 class="workspace-title">Frente de Balcão Rápida (Bip Código de Barras / SKU / Veículo)</h2>
+          <p class="muted-text">
+            Registra saídas mesmo sem internet, mostra a <strong>Prateleira Exata de Coleta</strong>, calcula CMV/Lucro Imediato e despacha para o <strong>Olist ERP</strong> emitir NFC-e/NF-e e alimentar o <strong>Google Sheets</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="import-columns">
+        <!-- COLUNA ESQUERDA: BUSCA & CATÁLOGO DE PRATELEIRA -->
+        <div class="subcategories-sandbox">
+          <div class="sandbox-search">
+            <input type="text" id="posBarcodeInput" placeholder="Bipar Código de Barras (EAN), digitar SKU, Código OEM ou nome da peça..." />
+          </div>
+          <div id="posCatalogList" class="list-stack" style="max-height:480px;overflow-y:auto"></div>
+        </div>
+
+        <!-- COLUNA DIREITA: CARRINHO / FECHAMENTO DE VENDA -->
+        <div class="subcategories-sandbox">
+          <div class="subcat-top-bar" style="margin-bottom:12px">
+            <h3>Carrinho / Ordem de Separação</h3>
+            <button class="btn-text" id="btnClearPosCart">Limpar Carrinho</button>
+          </div>
+          <div id="posCartItemsWrap" class="list-stack" style="min-height:140px;margin-bottom:14px"></div>
+
+          <form id="posCheckoutForm" class="form-grid">
+            <div class="form-row-2">
+              <div class="form-field">
+                <label>Cliente / Oficina Mecânica</label>
+                <input type="text" id="posCustomerName" value="Consumidor Balcão" />
+              </div>
+              <div class="form-field">
+                <label>CPF / CNPJ (p/ Nota Olist)</label>
+                <input type="text" id="posCustomerDoc" placeholder="Opcional" />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-field">
+                <label>Veículo / Placa Referência</label>
+                <input type="text" id="posVehicleInfo" placeholder="Ex: Gol 1.6 2018 • Placa ABC1D23" />
+              </div>
+              <div class="form-field">
+                <label>Forma de Pagamento</label>
+                <select id="posPaymentMethod">
+                  <option value="PIX">PIX Instantâneo</option>
+                  <option value="CARTAO_CREDITO">Cartão de Crédito</option>
+                  <option value="CARTAO_DEBITO">Cartão de Débito</option>
+                  <option value="DINHEIRO">Dinheiro</option>
+                  <option value="FATURADO_OFICINA">Faturado / Boleto Oficina Parceira</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row-2" style="align-items:end">
+              <div class="form-field">
+                <label>Desconto Concedido (R$)</label>
+                <input type="number" step="0.01" min="0" id="posDiscountInput" value="0" />
+              </div>
+              <div class="mech-spec-box" style="text-align:right">
+                <div class="mech-spec-label">TOTAL LÍQUIDO A RECEBER</div>
+                <div class="wms-kpi-val" id="posTotalDisplay" style="margin:0">R$ 0,00</div>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary full-width" style="padding:12px;font-size:0.95rem">
+              ✅ Finalizar Venda (Baixar Estoque + Enviar Olist & Planilha)
+            </button>
+          </form>
+          <div id="posReceiptArea" class="hidden" style="margin-top:14px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- MÓDULO FASE C: PAINEL CONTÁBIL IMEDIATO, IN-OUT & GOOGLE SHEETS        -->
+    <!-- ====================================================================== -->
+    <section id="viewAccountingSection" class="hidden">
+      <div class="wms-top-banner">
+        <div>
+          <span class="step-pill step-pill-blue">FASE C • CONTABILIDADE GERENCIAL IMEDIATA & KARDEX IN-OUT</span>
+          <h2 class="workspace-title">Resultado em Tempo Real, Impostos, Contas a Pagar & Planilha Google Sheets</h2>
+          <p class="muted-text">
+            Visão financeira instantânea para o dono da loja (sem substituir o contador oficial), espelhada automaticamente na Planilha Mestre Google Sheets.
+          </p>
+        </div>
+        <div class="wms-banner-actions">
+          <a id="btnOpenMasterGoogleSheet" href="https://docs.google.com/spreadsheets/d/1IaMli9vrpLIMgQjoo8vO6a9l02dT4Zlu9EsrWsj7q44/edit" target="_blank" class="btn btn-outline">
+            📊 Abrir Planilha Mestre Google Sheets
+          </a>
+          <button class="btn btn-primary" id="btnFlushSyncNow">🔄 Sincronizar Fila Agora</button>
+        </div>
+      </div>
+
+      <div class="wms-kpi-strip" id="accKpiStrip"></div>
+
+      <div class="import-columns" style="margin-bottom:18px">
+        <div class="subcategories-sandbox">
+          <h3 style="margin-bottom:10px">🚨 Alerta Automático de Compra (Estoque Mínimo)</h3>
+          <div id="accLowStockWrap"></div>
+        </div>
+        <div class="subcategories-sandbox">
+          <h3 style="margin-bottom:10px">📅 Contas a Pagar (Boletos Extraídos dos XMLs)</h3>
+          <div id="accPayablesWrap"></div>
+        </div>
+      </div>
+
+      <div class="subcategories-sandbox">
+        <h3 style="margin-bottom:10px">🔄 Livro Kardex IN-OUT (Todas as Entradas NF-e e Saídas Balcão/Web)</h3>
+        <div id="accMovementsWrap"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- MÓDULO FASE D & E: VITRINE E-COMMERCE, SERVIDOR LAN, OLIST & REMOTO    -->
+    <!-- ====================================================================== -->
+    <section id="viewServerHubSection" class="hidden">
+      <div class="wms-top-banner">
+        <div>
+          <span class="step-pill step-pill-blue">FASES D & E • PACOTE COMERCIAL MULTI-CLIENTE (SERVIDOR CENTRAL + E-COMMERCE + SUPORTE REMOTO)</span>
+          <h2 class="workspace-title">Configuração da Revenda, Rede Local (LAN), Integrações & Vitrine Online</h2>
+          <p class="muted-text">
+            Configure cada loja cliente em minutos: IPs para os computadores do balcão, chaves Olist ERP, link Google Sheets, chave de manutenção remota segura e vitrine E-commerce automática.
+          </p>
+        </div>
+        <div class="wms-banner-actions">
+          <button class="btn btn-outline" id="btnTriggerRemoteUpdate">⬇ Verificar / Aplicar Atualização Remota (GitHub)</button>
+        </div>
+      </div>
+
+      <div id="lanNetworkBanner" class="locked-vehicle-banner" style="margin-bottom:18px"></div>
+
+      <div class="import-columns" style="margin-bottom:20px">
+        <!-- FORMULÁRIO DE CONFIGURAÇÃO DA LOJA CLIENTE -->
+        <form id="storeSettingsForm" class="subcategories-sandbox form-grid">
+          <h3>⚙️ Parâmetros desta Loja / Cliente Licenciado</h3>
+          <div class="form-row-2">
+            <div class="form-field">
+              <label>Nome Fantasia da Autopeças</label>
+              <input type="text" id="cfgTradeName" />
+            </div>
+            <div class="form-field">
+              <label>CNPJ da Loja</label>
+              <input type="text" id="cfgCnpj" />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-field">
+              <label>WhatsApp Vendas / E-commerce (com DDD)</label>
+              <input type="text" id="cfgWhatsapp" placeholder="5511999999999" />
+            </div>
+            <div class="form-field">
+              <label>Chave de Licença Comercial</label>
+              <input type="text" id="cfgLicenseCode" />
+            </div>
+          </div>
+
+          <div class="divider-line"></div>
+          <h4>🧾 Integração Olist ERP (Tiny API v2 / v3)</h4>
+          <div class="form-row-2">
+            <div class="form-field">
+              <label>Status Olist ERP</label>
+              <select id="cfgOlistEnabled">
+                <option value="0">Modo Local (Apenas enfileirar até ativar)</option>
+                <option value="1">Ativo — Enviar Vendas e Estoque ao Olist</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Token API Olist / Tiny</label>
+              <input type="password" id="cfgOlistToken" placeholder="Cole o Token da conta Olist do cliente" />
+            </div>
+          </div>
+
+          <div class="divider-line"></div>
+          <h4>📊 Espelhamento Automático Google Sheets</h4>
+          <div class="form-row-2">
+            <div class="form-field">
+              <label>Sincronização Google Sheets</label>
+              <select id="cfgGsheetsEnabled">
+                <option value="0">Desativado</option>
+                <option value="1">Ativo — Tempo Real</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>URL da Planilha do Cliente</label>
+              <input type="text" id="cfgGsheetsUrl" placeholder="https://docs.google.com/spreadsheets/d/..." />
+            </div>
+          </div>
+          <div class="form-field">
+            <label>URL Webhook Apps Script da Planilha (Sincronia Gratuita Sem Limites) <button type="button" class="btn-text" id="btnCopyAppsScriptCode">Copiar Script Conector</button></label>
+            <input type="text" id="cfgGsheetsWebhook" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+
+          <div class="divider-line"></div>
+          <h4>🔐 Chave de Acesso & Manutenção Remota Autorizada</h4>
+          <div class="form-row-2">
+            <div class="form-field">
+              <label>Tailscale Auth Key (Rede Privada Suporte)</label>
+              <input type="password" id="cfgTailscaleKey" placeholder="tskey-auth-..." />
+            </div>
+            <div class="form-field">
+              <label>ID RustDesk (Acesso de Tela Autorizado)</label>
+              <input type="text" id="cfgRustdeskId" placeholder="Ex: 194 820 441" />
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary full-width">💾 Salvar Configurações no Servidor Central</button>
+        </form>
+
+        <!-- PRÉVIA INTERATIVA DO E-COMMERCE SEMPRE ATUALIZADO DA LOJA -->
+        <div class="subcategories-sandbox">
+          <div class="subcat-top-bar" style="margin-bottom:10px">
+            <div>
+              <span class="part-stock-pill">SINCRONIZADO COM ESTOQUE FÍSICO</span>
+              <h3 style="margin-top:4px" id="ecomPreviewTitle">Vitrine E-commerce Online do Cliente</h3>
+            </div>
+            <span class="tag-cat" id="ecomActiveSkusCount">0 produtos em estoque</span>
+          </div>
+          <p class="muted-text" style="margin-bottom:12px">
+            Apenas peças com <code>saldo &gt; 0</code> aparecem automaticamente. Quando o cliente compra online, o pedido já baixa do estoque e gera ordem de separação na prateleira!
+          </p>
+          <div id="ecomStorefrontGrid" class="list-stack" style="max-height:540px;overflow-y:auto"></div>
+        </div>
+      </div>
     </section>
   </main>
 

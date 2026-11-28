@@ -82,11 +82,14 @@ function getOverlay() {
       apps: raw.apps || [],
       shelves: raw.shelves || [],
       nfes: raw.nfes || [],
+      sales: raw.sales || [],
+      movements: raw.movements || [],
+      settings: raw.settings || {},
       stockAdjusts: raw.stockAdjusts || {},
       partShelves: raw.partShelves || {},
     };
   } catch {
-    return { parts: [], apps: [], shelves: [], nfes: [], stockAdjusts: {}, partShelves: {} };
+    return { parts: [], apps: [], shelves: [], nfes: [], sales: [], movements: [], settings: {}, stockAdjusts: {}, partShelves: {} };
   }
 }
 
@@ -392,6 +395,80 @@ async function staticGet(url) {
         : [],
     };
   }
+
+  if (pathname === "/api/hub/pos-products") {
+    const q = (params.get("q") || "").toLowerCase();
+    const baseShelves = [...(staticStore.taxonomy.shelves || []), ...ov.shelves];
+    return allParts
+      .map((p) => {
+        const shId = ov.partShelves[p.id] || p.shelf_location_id;
+        const sh = baseShelves.find((s) => s.id === shId);
+        return {
+          ...p,
+          stock_qty: Math.max(0, (p.stock_qty || 0) + Number(ov.stockAdjusts[p.id] || 0)),
+          shelf_code: sh ? sh.code : p.shelf_code || "BALCÃO",
+        };
+      })
+      .filter(
+        (p) =>
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.distributor_sku.toLowerCase().includes(q) ||
+          (p.manufacturer_code || "").toLowerCase().includes(q) ||
+          (p.oem_code || "").toLowerCase().includes(q) ||
+          (p.ean_gtin || "") === q
+      )
+      .slice(0, 50);
+  }
+
+  if (pathname === "/api/ecommerce/catalog") {
+    const prods = await staticGet("/api/hub/pos-products");
+    return {
+      store_name: ov.settings.store_trade_name || "AutoPeças Central Pro — Loja Online",
+      whatsapp: ov.settings.store_whatsapp || "5511999999999",
+      items: prods.filter((p) => p.stock_qty > 0),
+    };
+  }
+
+  if (pathname === "/api/hub/dashboard") {
+    const prods = await staticGet("/api/hub/pos-products");
+    const grossRev = ov.sales.reduce((a, s) => a + s.total_brl, 0);
+    const totCmv = ov.sales.reduce((a, s) => a + s.total_cost_cmv_brl, 0);
+    const stockedNfes = ov.nfes.filter((n) => n.status === "STOCKED");
+    return {
+      sales: {
+        orders_count: ov.sales.length,
+        gross_revenue: Math.round(grossRev * 100) / 100,
+        total_cmv: Math.round(totCmv * 100) / 100,
+        gross_profit: Math.round((grossRev - totCmv) * 100) / 100,
+      },
+      purchases: {
+        nfes_count: stockedNfes.length,
+        purchases_total: stockedNfes.reduce((a, n) => a + (n.total_nfe || 0), 0),
+        icms_st_total: stockedNfes.reduce((a, n) => a + (n.total_icms_st || 0), 0),
+        ipi_total: stockedNfes.reduce((a, n) => a + (n.total_ipi || 0), 0),
+      },
+      low_stock_alerts: prods.filter((p) => p.stock_qty <= (p.min_stock || 5)),
+      movements_inout: [...ov.movements].reverse(),
+      recent_orders: [...ov.sales].reverse(),
+      accounts_payable: stockedNfes.flatMap((n) => (n.installments || []).map((d) => ({ nfe_number: n.nfe_number, supplier_name: n.supplier_name, ...d }))),
+      settings: {
+        store_trade_name: "AutoPeças Central Pro",
+        store_cnpj: "00.000.000/0001-00",
+        store_whatsapp: "5511999999999",
+        license_code: "PRO-SERVER-UNLIMITED",
+        gsheets_spreadsheet_url: "https://docs.google.com/spreadsheets/d/1IaMli9vrpLIMgQjoo8vO6a9l02dT4Zlu9EsrWsj7q44/edit",
+        ...ov.settings,
+      },
+      network: {
+        hostname: "MODO-DEMO-GITHUB-PAGES",
+        local_url: window.location.href,
+        lan_urls: ["No Servidor instalado no PC da loja, os IPs Wi-Fi aparecerão aqui (ex: http://192.168.1.100:8765)"],
+      },
+      outbox_pending: ov.sales.length + stockedNfes.length,
+      google_apps_script_code: "// Abra no Servidor Local para copiar o código completo do Webhook Google Sheets",
+    };
+  }
   return {};
 }
 
@@ -659,6 +736,65 @@ async function staticPost(url, body) {
     saveOverlay(ov);
     const route = [...nfe.items].sort((a, b) => (a.shelf_code || "").localeCompare(b.shelf_code || ""));
     return { ok: true, stocked_items: nfe.items.length, total_units_added: totalUnits, nfe, putaway_route: route };
+  }
+
+  if (url === "/api/hub/pos-checkout") {
+    const prods = await staticGet("/api/hub/pos-products");
+    let subtotal = 0;
+    let cmv = 0;
+    const lines = [];
+    for (const it of body.items || []) {
+      const p = prods.find((x) => x.id === Number(it.part_id));
+      if (!p) continue;
+      const qty = Math.max(1, Number(it.qty || 1));
+      const uPrice = Number(it.unit_price_brl || p.wholesale_price_brl || 0);
+      const uCost = Number(p.cost_price_brl || uPrice * 0.62);
+      subtotal += uPrice * qty;
+      cmv += uCost * qty;
+      ov.stockAdjusts[p.id] = Number(ov.stockAdjusts[p.id] || 0) - qty;
+      ov.movements.push({
+        created_at: new Date().toISOString().slice(0, 19).replace("T", " "),
+        movement_type: "PDV_SALE",
+        distributor_sku: p.distributor_sku,
+        part_name: p.name,
+        shelf_code: p.shelf_code,
+        qty_delta: -qty,
+        balance_after: Math.max(0, p.stock_qty - qty),
+        reference_doc: body.customer_name || "Balcão",
+      });
+      lines.push({ part_id: p.id, sku: p.distributor_sku, part_name: p.name, shelf_code: p.shelf_code, qty, unit_price: uPrice, line_total: uPrice * qty });
+    }
+    const disc = Number(body.discount_brl || 0);
+    const total = Math.max(0, subtotal - disc);
+    const order = {
+      id: Date.now(),
+      order_number: `${body.channel === "ECOMMERCE_ONLINE" ? "WEB" : "PDV"}-${String(ov.sales.length + 1).padStart(5, "0")}`,
+      channel: body.channel || "PDV_BALCAO",
+      customer_name: body.customer_name || "Consumidor Balcão",
+      vehicle_info: body.vehicle_info || "",
+      payment_method: body.payment_method || "PIX",
+      total_brl: Math.round(total * 100) / 100,
+      total_cost_cmv_brl: Math.round(cmv * 100) / 100,
+      gross_profit_brl: Math.round((total - cmv) * 100) / 100,
+      items: lines,
+    };
+    ov.sales.push(order);
+    saveOverlay(ov);
+    return { ok: true, order };
+  }
+
+  if (url === "/api/hub/settings") {
+    ov.settings = { ...ov.settings, ...body };
+    saveOverlay(ov);
+    return { ok: true, settings: ov.settings };
+  }
+
+  if (url === "/api/hub/flush-sync") {
+    return { sent: 0, total_pending: 0 };
+  }
+
+  if (url === "/api/hub/remote-update") {
+    return { ok: true, output: "Modo Estático Online já está na versão mais recente publicada." };
   }
 
   return { summary: "Salvo na sessão local do navegador (Modo Estático GitHub Pages)!", articles_processed: 1, applications_linked: 1 };
@@ -1154,9 +1290,14 @@ function renderActiveSystemSubcategories() {
                     ${eqPreview ? `<div class="part-cross-preview">Equiv.: ${eqPreview}</div>` : ""}
                     <div class="part-card-foot">
                       <span class="part-price">${fmtMoney(p.wholesale_price_brl)}</span>
-                      <button class="btn btn-outline btn-sm btn-open-interchange" data-part-id="${p.part_id}">
-                        Ficha & Serve Também Em →
-                      </button>
+                      <div style="display:flex;gap:6px">
+                        <button class="btn btn-primary btn-sm btn-quick-pos" data-part-id="${p.part_id}" data-sku="${esc(p.distributor_sku)}" data-name="${esc(p.name)}" data-price="${p.wholesale_price_brl || 0}" data-shelf="${esc(p.shelf_code || 'BALCÃO')}">
+                          🛒 + Balcão
+                        </button>
+                        <button class="btn btn-outline btn-sm btn-open-interchange" data-part-id="${p.part_id}">
+                          Serve Em →
+                        </button>
+                      </div>
                     </div>
                   </div>
                 `;
@@ -1185,6 +1326,18 @@ function renderActiveSystemSubcategories() {
 
   listEl.querySelectorAll(".btn-open-interchange").forEach((btn) => {
     btn.addEventListener("click", () => openPartDrawer(Number(btn.dataset.partId)));
+  });
+
+  listEl.querySelectorAll(".btn-quick-pos").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      addToPosCart({
+        part_id: Number(btn.dataset.partId),
+        distributor_sku: btn.dataset.sku,
+        name: btn.dataset.name,
+        wholesale_price_brl: Number(btn.dataset.price || 0),
+        shelf_code: btn.dataset.shelf,
+      });
+    });
   });
 
   listEl.querySelectorAll(".btn-add-sku").forEach((btn) => {
@@ -2100,18 +2253,24 @@ function renderPutawaySlip(nfe, route) {
 }
 
 function setupWmsAndNfeModule() {
-  // Alternância entre as 3 abas principais da loja
+  // Alternância entre as 6 abas principais do Sistema Comercial da Loja
   document.querySelectorAll("#mainModuleTabs .module-tab").forEach((tab) => {
     tab.addEventListener("click", async () => {
       document.querySelectorAll("#mainModuleTabs .module-tab").forEach((t) => t.classList.remove("active"));
       tab.classList.add("active");
       const view = tab.dataset.view;
       document.getElementById("viewCatalogSection").classList.toggle("hidden", view !== "catalog");
+      document.getElementById("viewPosSection").classList.toggle("hidden", view !== "pos");
       document.getElementById("viewNfeSection").classList.toggle("hidden", view !== "nfe");
       document.getElementById("viewWmsSection").classList.toggle("hidden", view !== "wms");
+      document.getElementById("viewAccountingSection").classList.toggle("hidden", view !== "accounting");
+      document.getElementById("viewServerHubSection").classList.toggle("hidden", view !== "serverhub");
 
+      if (view === "pos") await loadPosView();
       if (view === "nfe") await loadNfeView();
       if (view === "wms") await loadWmsView();
+      if (view === "accounting") await loadAccountingView();
+      if (view === "serverhub") await loadServerHubView();
     });
   });
 
@@ -2173,9 +2332,342 @@ function setupWmsAndNfeModule() {
   });
 }
 
+// ============================================================================
+// FASES B, C, D & E: PDV BALCÃO, CONTÁBIL/IN-OUT, E-COMMERCE & SERVIDOR CENTRAL
+// ============================================================================
+let posCart = [];
+let cachedAppsScriptCode = "";
+
+function updatePosBadge() {
+  const totalQty = posCart.reduce((a, x) => a + x.qty, 0);
+  const el = document.getElementById("posCartCountBadge");
+  if (el) el.textContent = totalQty > 0 ? `(${totalQty})` : "";
+}
+
+function addToPosCart(partObj) {
+  const existing = posCart.find((x) => x.part_id === partObj.part_id);
+  if (existing) {
+    existing.qty += 1;
+  } else {
+    posCart.push({
+      part_id: partObj.part_id || partObj.id,
+      sku: partObj.distributor_sku,
+      name: partObj.name,
+      unit_price_brl: Number(partObj.wholesale_price_brl || 0),
+      shelf_code: partObj.shelf_code || "BALCÃO",
+      qty: 1,
+    });
+  }
+  if (state.selectedVersion) {
+    const vehInput = document.getElementById("posVehicleInfo");
+    if (vehInput && !vehInput.value) {
+      vehInput.value = `${state.selectedVersion.brand_name} ${state.selectedVersion.raw_model_name} (${state.selectedVersion.model_year})`;
+    }
+  }
+  updatePosBadge();
+  renderPosCart();
+  showToast(`Adicionado ao Balcão: ${partObj.distributor_sku} (📍 ${partObj.shelf_code || "BALCÃO"})`);
+}
+
+async function loadPosView() {
+  const q = (document.getElementById("posBarcodeInput")?.value || "").trim();
+  const prods = await apiGet(`/api/hub/pos-products?q=${encodeURIComponent(q)}`);
+  const listEl = document.getElementById("posCatalogList");
+  listEl.innerHTML = prods
+    .map(
+      (p) => `
+      <div class="family-row">
+        <div style="min-width:0">
+          <div class="row-title">${esc(p.manufacturer_brand)} ${esc(p.manufacturer_code)} — ${esc(p.name)}</div>
+          <div class="part-codes-grid" style="margin-top:4px">
+            <span class="code-chip">SKU: <strong>${esc(p.distributor_sku)}</strong></span>
+            <span class="shelf-badge">📍 ${esc(p.shelf_code)}</span>
+            <span class="part-stock-pill">${p.stock_qty} ${esc(p.unit)}</span>
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0">
+          <div class="part-price" style="margin-bottom:4px">${fmtMoney(p.wholesale_price_brl)}</div>
+          <button class="btn btn-primary btn-sm btn-pos-add" data-json="${esc(JSON.stringify({ id: p.id, distributor_sku: p.distributor_sku, name: p.name, wholesale_price_brl: p.wholesale_price_brl, shelf_code: p.shelf_code }))}">
+            + Adicionar
+          </button>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  listEl.querySelectorAll(".btn-pos-add").forEach((b) => {
+    b.addEventListener("click", () => addToPosCart(JSON.parse(b.dataset.json)));
+  });
+  renderPosCart();
+}
+
+function renderPosCart() {
+  const wrap = document.getElementById("posCartItemsWrap");
+  if (!wrap) return;
+  const disc = Number(document.getElementById("posDiscountInput")?.value || 0);
+  const subtotal = posCart.reduce((a, x) => a + x.unit_price_brl * x.qty, 0);
+  const net = Math.max(0, subtotal - disc);
+  document.getElementById("posTotalDisplay").textContent = fmtMoney(net);
+
+  if (!posCart.length) {
+    wrap.innerHTML = `<div class="empty-sandbox-hint" style="padding:18px"><p>Carrinho vazio. Bipe/busque uma peça à esquerda ou clique em <strong>🛒 + Balcão</strong> na Enciclopédia de Veículos.</p></div>`;
+    return;
+  }
+
+  wrap.innerHTML = posCart
+    .map(
+      (it, idx) => `
+      <div class="donor-item">
+        <div style="min-width:0">
+          <div class="row-title">${esc(it.sku)} — ${esc(it.name)}</div>
+          <div class="row-subtitle"><span class="shelf-badge">📍 Buscar na Prateleira: ${esc(it.shelf_code)}</span> • ${fmtMoney(it.unit_price_brl)} un</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <input type="number" min="1" value="${it.qty}" data-idx="${idx}" class="nfe-inline-input inp-cart-qty" style="width:58px" />
+          <strong>${fmtMoney(it.unit_price_brl * it.qty)}</strong>
+          <button type="button" class="btn-icon-close btn-cart-del" data-idx="${idx}">✕</button>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  wrap.querySelectorAll(".inp-cart-qty").forEach((inp) => {
+    inp.addEventListener("change", () => {
+      posCart[Number(inp.dataset.idx)].qty = Math.max(1, Number(inp.value || 1));
+      updatePosBadge();
+      renderPosCart();
+    });
+  });
+  wrap.querySelectorAll(".btn-cart-del").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      posCart.splice(Number(btn.dataset.idx), 1);
+      updatePosBadge();
+      renderPosCart();
+    });
+  });
+}
+
+async function loadAccountingView() {
+  const dash = await apiGet("/api/hub/dashboard");
+  cachedAppsScriptCode = dash.google_apps_script_code || "";
+  if (dash.settings?.gsheets_spreadsheet_url) {
+    document.getElementById("btnOpenMasterGoogleSheet").href = dash.settings.gsheets_spreadsheet_url;
+  }
+
+  document.getElementById("accKpiStrip").innerHTML = `
+    <div class="wms-kpi-card">
+      <div class="wms-kpi-label">Faturamento Bruto (Vendas)</div>
+      <div class="wms-kpi-val">${fmtMoney(dash.sales.gross_revenue)} (${dash.sales.orders_count} ped.)</div>
+    </div>
+    <div class="wms-kpi-card">
+      <div class="wms-kpi-label">CMV (Custo Peças Vendidas)</div>
+      <div class="wms-kpi-val">${fmtMoney(dash.sales.total_cmv)}</div>
+    </div>
+    <div class="wms-kpi-card">
+      <div class="wms-kpi-label">Lucro Bruto Imediato</div>
+      <div class="wms-kpi-val" style="color:var(--success)">${fmtMoney(dash.sales.gross_profit)}</div>
+    </div>
+    <div class="wms-kpi-card">
+      <div class="wms-kpi-label">Compras NF-e (ICMS-ST + IPI)</div>
+      <div class="wms-kpi-val">${fmtMoney(dash.purchases.purchases_total)} <span class="muted-text" style="font-size:0.75rem">(Imp: ${fmtMoney(dash.purchases.icms_st_total + dash.purchases.ipi_total)})</span></div>
+    </div>
+  `;
+
+  document.getElementById("accLowStockWrap").innerHTML = dash.low_stock_alerts.length
+    ? dash.low_stock_alerts
+        .map(
+          (p) => `
+          <div class="shelf-mini-item" style="margin-bottom:6px">
+            <div><strong>${esc(p.distributor_sku)}</strong> — ${esc(p.name.slice(0, 42))} <span class="shelf-badge">📍 ${esc(p.shelf_code)}</span></div>
+            <span class="shelf-badge" style="background:#fee2e2;color:#991b1b;border-color:#fecaca">Saldo: ${p.stock_qty} (Mín ${p.min_stock})</span>
+          </div>`
+        )
+        .join("")
+    : `<p class="muted-text">✅ Todos os itens estão acima do estoque mínimo de segurança!</p>`;
+
+  document.getElementById("accPayablesWrap").innerHTML = dash.accounts_payable.length
+    ? dash.accounts_payable
+        .map(
+          (d) => `
+          <div class="shelf-mini-item" style="margin-bottom:6px">
+            <div>Vencimento <strong>${esc(d.due_date)}</strong> • NF-e #${esc(d.nfe_number)} (${esc(d.supplier_name)})</div>
+            <strong>${fmtMoney(d.amount)}</strong>
+          </div>`
+        )
+        .join("")
+    : `<p class="muted-text">Nenhuma duplicata pendente registrada.</p>`;
+
+  document.getElementById("accMovementsWrap").innerHTML = dash.movements_inout.length
+    ? `<div class="nfe-table-scroll">
+        <table class="nfe-items-table">
+          <thead><tr><th>Data/Hora</th><th>Tipo IN/OUT</th><th>SKU & Peça</th><th>Prateleira</th><th>Movimento</th><th>Saldo Após</th><th>Documento Ref.</th></tr></thead>
+          <tbody>
+            ${dash.movements_inout
+              .map(
+                (m) => `
+              <tr>
+                <td>${esc(m.created_at)}</td>
+                <td><span class="${m.qty_delta > 0 ? "part-stock-pill" : "shelf-badge"}">${m.qty_delta > 0 ? "ENTRADA (IN)" : "SAÍDA (OUT)"}</span></td>
+                <td><strong>${esc(m.distributor_sku)}</strong> — ${esc(m.part_name)}</td>
+                <td><code>${esc(m.shelf_code)}</code></td>
+                <td><strong>${m.qty_delta > 0 ? "+" + m.qty_delta : m.qty_delta}</strong></td>
+                <td>${m.balance_after}</td>
+                <td>${esc(m.reference_doc)}</td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+       </div>`
+    : `<p class="muted-text">Movimentações de entrada (XML) e saída (PDV/E-commerce) aparecerão automaticamente aqui.</p>`;
+}
+
+async function loadServerHubView() {
+  const [dash, ecom] = await Promise.all([apiGet("/api/hub/dashboard"), apiGet("/api/ecommerce/catalog")]);
+  cachedAppsScriptCode = dash.google_apps_script_code || "";
+  const s = dash.settings || {};
+  const net = dash.network || {};
+
+  document.getElementById("lanNetworkBanner").innerHTML = `
+    <div class="subcat-top-bar">
+      <div>
+        <span class="step-pill step-pill-blue">SERVIDOR CENTRAL SEMPRE LIGADO (${esc(net.hostname || "LOJA-CENTRAL")})</span>
+        <h3 style="margin-top:4px">Endereços na Rede Local (Wi-Fi / Cabo) para os Terminais de Balcão e Celulares</h3>
+        <p class="muted-text">Abra qualquer um dos links abaixo nos outros computadores ou celulares conectados ao Wi-Fi da loja (sem instalar nada neles):</p>
+      </div>
+    </div>
+    <div class="part-codes-grid" style="margin-top:10px">
+      <span class="code-chip">Neste Computador Central: <strong>${esc(net.local_url)}</strong></span>
+      ${(net.lan_urls || []).map((u) => `<span class="part-stock-pill" style="font-size:0.82rem">📡 Rede da Loja: <strong>${esc(u)}</strong></span>`).join("")}
+      ${net.tailscale_remote_url ? `<span class="shelf-badge">🔐 Seu Acesso Remoto Tailscale: <strong>${esc(net.tailscale_remote_url)}</strong></span>` : ""}
+    </div>
+  `;
+
+  document.getElementById("cfgTradeName").value = s.store_trade_name || "";
+  document.getElementById("cfgCnpj").value = s.store_cnpj || "";
+  document.getElementById("cfgWhatsapp").value = s.store_whatsapp || "";
+  document.getElementById("cfgLicenseCode").value = s.license_code || "";
+  document.getElementById("cfgOlistEnabled").value = s.olist_enabled || "0";
+  document.getElementById("cfgOlistToken").value = s.olist_api_token || "";
+  document.getElementById("cfgGsheetsEnabled").value = s.gsheets_enabled || "0";
+  document.getElementById("cfgGsheetsUrl").value = s.gsheets_spreadsheet_url || "";
+  document.getElementById("cfgGsheetsWebhook").value = s.gsheets_webhook_url || "";
+  document.getElementById("cfgTailscaleKey").value = s.tailscale_auth_key || "";
+  document.getElementById("cfgRustdeskId").value = s.rustdesk_id || "";
+
+  document.getElementById("ecomPreviewTitle").textContent = ecom.store_name || "Vitrine Online";
+  document.getElementById("ecomActiveSkusCount").textContent = `${ecom.items.length} peças disponíveis`;
+  const ecomGrid = document.getElementById("ecomStorefrontGrid");
+  ecomGrid.innerHTML = ecom.items
+    .map(
+      (it) => `
+      <div class="family-row">
+        <div style="min-width:0">
+          <div class="row-title">${esc(it.manufacturer_brand)} ${esc(it.manufacturer_code)} — ${esc(it.name)}</div>
+          <div class="row-subtitle">${esc(it.system_name)} • ${esc(it.subcategory_name)} • Em estoque: <strong>${it.stock_qty} ${esc(it.unit)}</strong></div>
+        </div>
+        <div style="text-align:right;flex-shrink:0">
+          <div class="part-price" style="margin-bottom:4px">${fmtMoney(it.wholesale_price_brl)}</div>
+          <button class="btn btn-primary btn-sm btn-ecom-buy" data-part-id="${it.id}" data-name="${esc(it.name)}" data-price="${it.wholesale_price_brl}">
+            Comprar Online (Teste)
+          </button>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  ecomGrid.querySelectorAll(".btn-ecom-buy").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const res = await apiPost("/api/hub/pos-checkout", {
+        channel: "ECOMMERCE_ONLINE",
+        customer_name: "Cliente E-commerce Online",
+        payment_method: "PIX",
+        items: [{ part_id: Number(btn.dataset.partId), qty: 1, unit_price_brl: Number(btn.dataset.price) }],
+      });
+      showToast(`Pedido Online ${res.order.order_number} recebido! Estoque atualizado automaticamente.`);
+      await Promise.all([loadStats(), refreshOutboxPill(), loadServerHubView()]);
+    });
+  });
+}
+
+function setupCommercialHubListeners() {
+  document.getElementById("posBarcodeInput")?.addEventListener("input", loadPosView);
+  document.getElementById("posDiscountInput")?.addEventListener("input", renderPosCart);
+  document.getElementById("btnClearPosCart")?.addEventListener("click", () => {
+    posCart = [];
+    updatePosBadge();
+    renderPosCart();
+  });
+
+  document.getElementById("posCheckoutForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!posCart.length) {
+      showToast("Adicione ao menos uma peça ao carrinho!");
+      return;
+    }
+    const res = await apiPost("/api/hub/pos-checkout", {
+      channel: "PDV_BALCAO",
+      customer_name: document.getElementById("posCustomerName").value,
+      customer_doc: document.getElementById("posCustomerDoc").value,
+      vehicle_info: document.getElementById("posVehicleInfo").value,
+      payment_method: document.getElementById("posPaymentMethod").value,
+      discount_brl: Number(document.getElementById("posDiscountInput").value || 0),
+      items: posCart,
+    });
+    const ord = res.order;
+    document.getElementById("posReceiptArea").classList.remove("hidden");
+    document.getElementById("posReceiptArea").innerHTML = `
+      <div class="putaway-slip-card" style="padding:14px">
+        <strong>✅ Venda ${esc(ord.order_number)} Concluída!</strong> • Total: <strong>${fmtMoney(ord.total_brl)}</strong> • Lucro Bruto: <strong>${fmtMoney(ord.gross_profit_brl)}</strong><br/>
+        <span class="muted-text">Estoque baixado na hora e evento enviado para fila Olist ERP & Planilha Contábil.</span>
+      </div>
+    `;
+    posCart = [];
+    document.getElementById("posDiscountInput").value = "0";
+    updatePosBadge();
+    await Promise.all([loadStats(), refreshOutboxPill(), loadPosView()]);
+  });
+
+  document.getElementById("btnFlushSyncNow")?.addEventListener("click", async () => {
+    const res = await apiPost("/api/hub/flush-sync", {});
+    showToast(`Sincronização executada (${res.sent || 0} enviados, ${res.total_pending || 0} aguardando credenciais/rede).`);
+    await Promise.all([refreshOutboxPill(), loadAccountingView()]);
+  });
+
+  document.getElementById("storeSettingsForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await apiPost("/api/hub/settings", {
+      store_trade_name: document.getElementById("cfgTradeName").value,
+      store_cnpj: document.getElementById("cfgCnpj").value,
+      store_whatsapp: document.getElementById("cfgWhatsapp").value,
+      license_code: document.getElementById("cfgLicenseCode").value,
+      olist_enabled: document.getElementById("cfgOlistEnabled").value,
+      olist_api_token: document.getElementById("cfgOlistToken").value,
+      gsheets_enabled: document.getElementById("cfgGsheetsEnabled").value,
+      gsheets_spreadsheet_url: document.getElementById("cfgGsheetsUrl").value,
+      gsheets_webhook_url: document.getElementById("cfgGsheetsWebhook").value,
+      tailscale_auth_key: document.getElementById("cfgTailscaleKey").value,
+      rustdesk_id: document.getElementById("cfgRustdeskId").value,
+    });
+    showToast("Configurações da Loja salvas com sucesso no Servidor Central!");
+    await loadServerHubView();
+  });
+
+  document.getElementById("btnCopyAppsScriptCode")?.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(cachedAppsScriptCode || "");
+    showToast("Script conector Google Sheets copiado para a área de transferência!");
+  });
+
+  document.getElementById("btnTriggerRemoteUpdate")?.addEventListener("click", async () => {
+    const res = await apiPost("/api/hub/remote-update", {});
+    showToast(res.ok ? "Sistema atualizado via GitHub!" : `Aviso: ${res.output}`);
+  });
+}
+
 (async function init() {
   setupEventListeners();
   setupLayoutLab();
   setupWmsAndNfeModule();
+  setupCommercialHubListeners();
   await Promise.all([loadStats(), loadBrands(), refreshOutboxPill()]);
 })();
