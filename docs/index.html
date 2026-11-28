@@ -70,6 +70,9 @@
           <button class="module-tab" data-view="voice">
             <span>🎙️ Voz Olist / Tiny</span>
           </button>
+          <button class="module-tab" data-view="emailmobile">
+            <span>📬 E-mails, Whats & Celular→PC</span>
+          </button>
           <button class="module-tab" data-view="pos">
             <span>🛒 PDV Balcão <strong id="posCartCountBadge"></strong></span>
           </button>
@@ -531,6 +534,36 @@
           </div>
 
           <div class="divider-line"></div>
+          <h4>📬 E-mail de Notas/Pedidos (IMAP) & WhatsApp Setorial</h4>
+          <div class="form-row-2">
+            <div class="form-field">
+              <label>WhatsApp da Gerência (Urgências / Boletos)</label>
+              <input type="text" id="cfgWppManager" placeholder="5511999999999" />
+            </div>
+            <div class="form-field">
+              <label>WhatsApp Equipe de Vendas (Pedidos / Cotações)</label>
+              <input type="text" id="cfgWppSales" placeholder="5511988888888" />
+            </div>
+          </div>
+          <div class="form-row-3">
+            <div class="form-field">
+              <label>Leitura IMAP Real</label>
+              <select id="cfgImapEnabled">
+                <option value="0">Modo Simulador / Demo</option>
+                <option value="1">Ativo (Gmail / Corporativo)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>E-mail Recebimento Loja</label>
+              <input type="email" id="cfgImapUser" placeholder="notas@sualoja.com.br" />
+            </div>
+            <div class="form-field">
+              <label>Senha de App IMAP</label>
+              <input type="password" id="cfgImapPass" placeholder="Senha de App 16 díg." />
+            </div>
+          </div>
+
+          <div class="divider-line"></div>
           <h4>🔐 Chave de Acesso & Manutenção Remota Autorizada</h4>
           <div class="form-row-2">
             <div class="form-field">
@@ -630,6 +663,80 @@
       <div class="subcategories-sandbox" style="margin-top:18px">
         <h3 style="margin-bottom:10px">🎙️ Histórico Recente de Comandos Operacionais</h3>
         <div id="voiceHistoryWrap"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- MÓDULO OPERACIONAL ETAPA 2: CONTROLE CELULAR->PC + TRIAGEM DE E-MAILS  -->
+    <!-- ====================================================================== -->
+    <section id="viewEmailMobileSection" class="hidden">
+      <!-- BLOCO 1: CONTROLE REMOTO PELO CELULAR -> EXECUTAR NO COMPUTADOR CENTRAL -->
+      <div class="subcategories-sandbox" style="margin-bottom:18px;border:1.5px solid var(--accent)">
+        <div class="subcat-top-bar" style="margin-bottom:12px">
+          <div>
+            <span class="step-pill step-pill-blue">📱 CONTROLE REMOTO PELO CELULAR → COMPUTADOR CENTRAL</span>
+            <h2 class="workspace-title">Envie Ordens do Celular para o Computador Imprimir, Revisar E-mails e Operar</h2>
+            <p class="muted-text" id="mobileConnectUrlHint">
+              Abra este sistema no navegador do celular na mesma rede Wi-Fi (ou via Tailscale de qualquer lugar) e toque ou fale qualquer ordem — a impressora e o processamento rodam direto lá no Computador Central!
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnMobileVoiceOrder">
+            🎙️ Falar Ordem p/ o Computador
+          </button>
+        </div>
+
+        <form id="mobileCustomOrderForm" class="voice-command-bar" style="margin-bottom:12px">
+          <input type="text" id="mobileOrderInput" placeholder="Digite ou fale do celular p/ o PC executar (ex: Imprimir nota 1041, Imprimir relatório, Revisar e-mails)..." />
+          <button type="submit" class="btn btn-primary">Enviar Ordem ao PC →</button>
+        </form>
+
+        <div class="systems-bento-grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin-bottom:12px" id="mobileQuickActionsGrid">
+          <button type="button" class="system-bento-card" style="min-height:86px" data-mob-cmd="Imprimir nota fiscal 1042">
+            <div class="sys-card-name">🖨️ Mandar PC Imprimir Última DANFE</div>
+            <div class="sys-card-meta">Aciona a impressora do Computador Central</div>
+          </button>
+          <button type="button" class="system-bento-card" style="min-height:86px" data-mob-cmd="Emitir relatório de faturamento para imprimir">
+            <div class="sys-card-name">🖨️ Mandar PC Imprimir Relatório</div>
+            <div class="sys-card-meta">Imprime fechamento financeiro no escritório</div>
+          </button>
+          <button type="button" class="system-bento-card" style="min-height:86px" data-mob-cmd="Revisar todos os e-mails e separar WhatsApp e spam">
+            <div class="sys-card-name">📬 Mandar PC Revisar E-mails Agora</div>
+            <div class="sys-card-meta">Separa Urgentes, Pedidos, XMLs e apaga Spam</div>
+          </button>
+          <button type="button" class="system-bento-card" style="min-height:86px" data-mob-cmd="Cadastrar novas notas XML no estoque">
+            <div class="sys-card-name">📄 Mandar PC Lançar Notas XML</div>
+            <div class="sys-card-meta">Atualiza estoque e endereça nas prateleiras</div>
+          </button>
+        </div>
+
+        <div id="mobileOrderFeedbackBox" class="voice-reply-banner hidden"></div>
+        <div id="remotePcJobsWrap"></div>
+      </div>
+
+      <!-- BLOCO 2: RADAR DE RECOMENDAÇÕES DE SEGUIMENTO (ACOMPANHAMENTO DE PROCESSOS) -->
+      <div class="subcategories-sandbox" style="margin-bottom:18px">
+        <div class="subcat-top-bar" style="margin-bottom:12px">
+          <div>
+            <span class="step-pill">ACOMPANHAMENTO INTELIGENTE DE PROCESSOS</span>
+            <h3>📌 Recomendações de Seguimento (Follow-up Automático)</h3>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnScanEmailsNow">
+            📬 Ler Caixa de E-mail Agora (Separar Urgentes / Vendas / XML / Spam)
+          </button>
+        </div>
+        <div id="followupRecommendationsWrap" class="list-stack"></div>
+      </div>
+
+      <!-- BLOCO 3: E-MAILS SEPARADOS AUTOMATICAMENTE + SPAMS DELETADOS -->
+      <div class="import-columns">
+        <div class="subcategories-sandbox">
+          <h3 style="margin-bottom:10px">📥 Mensagens Triadas (Gerência, Equipe de Vendas & Notas XML)</h3>
+          <div id="triagedEmailsWrap" class="list-stack"></div>
+        </div>
+        <div class="subcategories-sandbox">
+          <h3 style="margin-bottom:10px">🗑️ Spams Deletados Automaticamente (Com Trava de Proteção Fiscal)</h3>
+          <div id="deletedSpamWrap" class="list-stack"></div>
+        </div>
       </div>
     </section>
   </main>

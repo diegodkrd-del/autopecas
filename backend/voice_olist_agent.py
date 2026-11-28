@@ -164,6 +164,10 @@ def parse_voice_command_locally(transcript: str, has_pending_confirmation: bool 
             return {"intent": "GENERATE_REPORT", "report_type": "geral", "auto_print": True}
         return {"intent": "PRINT_INVOICE", "number": first_num, "query": raw}
 
+    # 2.5 Revisar / Ler E-mails, Separar WhatsApp e Limpar Spam
+    if any(w in low for w in ("email", "e-mail", "emails", "e-mails", "caixa de entrada", "spam", "whats")):
+        return {"intent": "REVIEW_EMAILS", "query": raw}
+
     # 3. Cadastrar / Importar / Lançar notas XML de compra
     if "xml" in low or ("entrada" in low and "nota" in low and any(w in low for w in ("cadastrar", "lançar", "lancar", "importar", "ler"))):
         return {"intent": "REGISTER_XML_NFE", "query": raw}
@@ -584,6 +588,20 @@ def execute_voice_command(conn: sqlite3.Connection, payload: dict[str, Any]) -> 
         return log_and_return(
             f"Listando os últimos {len(orders)} pedidos e clientes registrados na operação.",
             {"cards_type": "orders_list", "orders": orders},
+        )
+
+    # ------------------------------------------------------------------------
+    # H.2 REVISAR E-MAILS, SEPARAR WHATSAPP (GERÊNCIA/VENDAS) E DELETAR SPAM
+    # ------------------------------------------------------------------------
+    if intent == "REVIEW_EMAILS":
+        from email_mobile_ops import scan_and_triage_emails
+        ov = scan_and_triage_emails(conn)
+        sc = ov.get("scan_counts") or {}
+        return log_and_return(
+            f"Revisei todos os e-mails: {sc.get('urgent_mgr', 0)} urgentes encaminhados para o WhatsApp da Gerência, "
+            f"{sc.get('orders_sales', 0)} pedidos encaminhados para a Equipe de Vendas, "
+            f"{sc.get('xml_nfe', 0)} notas XML extraídas e {sc.get('spam_deleted', 0)} spams deletados!",
+            {"cards_type": "email_triage_summary", "email_overview": ov},
         )
 
     # ------------------------------------------------------------------------

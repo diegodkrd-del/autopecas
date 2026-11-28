@@ -43,6 +43,13 @@ from store_hub import (
     update_store_settings,
 )
 from voice_olist_agent import ensure_voice_schema, execute_voice_command
+from email_mobile_ops import (
+    enqueue_mobile_to_pc_job,
+    ensure_email_mobile_schema,
+    get_email_and_followup_overview,
+    poll_and_claim_pc_print_jobs,
+    scan_and_triage_emails,
+)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "data", "autoencyclo.sqlite")
@@ -53,7 +60,7 @@ def get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    ensure_voice_schema(conn)
+    ensure_email_mobile_schema(conn)
     return conn
 
 
@@ -748,6 +755,14 @@ class AutoEncycloHandler(BaseHTTPRequestHandler):
                 self._send_json({"logs": logs, "recent_invoices": invs})
                 return
 
+            if path == "/api/ops/emails":
+                self._send_json(get_email_and_followup_overview(conn))
+                return
+
+            if path == "/api/ops/pc-print-poll":
+                self._send_json({"jobs": poll_and_claim_pc_print_jobs(conn)})
+                return
+
             self._send_json({"error": f"Endpoint não encontrado: {path}"}, status=404)
         finally:
             conn.close()
@@ -978,6 +993,23 @@ class AutoEncycloHandler(BaseHTTPRequestHandler):
 
             if path == "/api/voice/command":
                 res = execute_voice_command(conn, payload)
+                self._send_json(res)
+                return
+
+            if path == "/api/ops/emails/scan":
+                self._send_json(scan_and_triage_emails(conn))
+                return
+
+            if path == "/api/ops/followup-done":
+                eid = int(payload.get("email_id") or 0)
+                if eid:
+                    conn.execute("UPDATE processed_emails SET followup_done = 1 WHERE id = ?", (eid,))
+                    conn.commit()
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/ops/mobile-order":
+                res = enqueue_mobile_to_pc_job(conn, BASE_DIR, payload)
                 self._send_json(res)
                 return
 

@@ -117,11 +117,13 @@ function getOverlay() {
         },
       ],
       voiceLogs: raw.voiceLogs || [],
+      emails: raw.emails || [],
+      remoteJobs: raw.remoteJobs || [],
       stockAdjusts: raw.stockAdjusts || {},
       partShelves: raw.partShelves || {},
     };
   } catch {
-    return { parts: [], apps: [], shelves: [], nfes: [], sales: [], movements: [], settings: {}, issuedInvoices: [], voiceLogs: [], stockAdjusts: {}, partShelves: {} };
+    return { parts: [], apps: [], shelves: [], nfes: [], sales: [], movements: [], settings: {}, issuedInvoices: [], voiceLogs: [], emails: [], remoteJobs: [], stockAdjusts: {}, partShelves: {} };
   }
 }
 
@@ -505,6 +507,14 @@ async function staticGet(url) {
   if (pathname === "/api/voice/history") {
     return { logs: [...ov.voiceLogs].reverse().slice(0, 20), recent_invoices: [...ov.issuedInvoices].reverse() };
   }
+
+  if (pathname === "/api/ops/emails") {
+    return buildStaticEmailOverview(ov);
+  }
+
+  if (pathname === "/api/ops/pc-print-poll") {
+    return { jobs: [] };
+  }
   return {};
 }
 
@@ -835,6 +845,43 @@ async function staticPost(url, body) {
 
   if (url === "/api/voice/command") {
     return executeStaticVoiceCommand(body, ov);
+  }
+
+  if (url === "/api/ops/emails/scan") {
+    return runStaticEmailScan(ov);
+  }
+
+  if (url === "/api/ops/followup-done") {
+    const em = ov.emails.find((e) => e.id === Number(body.email_id));
+    if (em) em.followup_done = 1;
+    saveOverlay(ov);
+    return { ok: true };
+  }
+
+  if (url === "/api/ops/mobile-order") {
+    const cmd = body.command_text || "";
+    const isMail = /email|e-mail|spam|whats/i.test(cmd);
+    let summary = "";
+    if (isMail) {
+      const scanRes = runStaticEmailScan(ov);
+      summary = `Caixa de e-mail revisada: ${scanRes.scan_counts.urgent_mgr} urgentes p/ Gerência, ${scanRes.scan_counts.orders_sales} pedidos p/ Equipe de Vendas e ${scanRes.scan_counts.spam_deleted} spams deletados!`;
+    } else {
+      const vres = await executeStaticVoiceCommand({ transcript: cmd }, ov);
+      summary = vres.spoken_reply;
+    }
+    const isPrint = /imprimir|danfe|relat/i.test(cmd);
+    const job = {
+      id: ov.remoteJobs.length + 1,
+      job_type: isPrint ? "PRINT_ON_PC" : "TASK_ON_PC",
+      command_text: cmd,
+      origin_device: "CELULAR_REMOTO",
+      status: isPrint ? "ENVIADO_IMPRESSORA_PC" : "EXECUTADO_NO_PC",
+      result_summary: summary,
+      created_at: new Date().toLocaleTimeString("pt-BR"),
+    };
+    ov.remoteJobs.push(job);
+    saveOverlay(ov);
+    return { ok: true, job_id: job.id, status: job.status, spoken_reply: `Ordem transmitida ao Computador Central! ${summary}` };
   }
 
   return { summary: "Salvo na sessão local do navegador (Modo Estático GitHub Pages)!", articles_processed: 1, applications_linked: 1 };
@@ -2301,6 +2348,7 @@ function setupWmsAndNfeModule() {
       const view = tab.dataset.view;
       document.getElementById("viewCatalogSection").classList.toggle("hidden", view !== "catalog");
       document.getElementById("viewVoiceSection").classList.toggle("hidden", view !== "voice");
+      document.getElementById("viewEmailMobileSection").classList.toggle("hidden", view !== "emailmobile");
       document.getElementById("viewPosSection").classList.toggle("hidden", view !== "pos");
       document.getElementById("viewNfeSection").classList.toggle("hidden", view !== "nfe");
       document.getElementById("viewWmsSection").classList.toggle("hidden", view !== "wms");
@@ -2308,6 +2356,7 @@ function setupWmsAndNfeModule() {
       document.getElementById("viewServerHubSection").classList.toggle("hidden", view !== "serverhub");
 
       if (view === "voice") await loadVoiceView();
+      if (view === "emailmobile") await loadEmailMobileView();
       if (view === "pos") await loadPosView();
       if (view === "nfe") await loadNfeView();
       if (view === "wms") await loadWmsView();
@@ -2688,6 +2737,11 @@ function setupCommercialHubListeners() {
       gsheets_enabled: document.getElementById("cfgGsheetsEnabled").value,
       gsheets_spreadsheet_url: document.getElementById("cfgGsheetsUrl").value,
       gsheets_webhook_url: document.getElementById("cfgGsheetsWebhook").value,
+      whatsapp_manager_phone: document.getElementById("cfgWppManager")?.value || "",
+      whatsapp_sales_phone: document.getElementById("cfgWppSales")?.value || "",
+      imap_enabled: document.getElementById("cfgImapEnabled")?.value || "0",
+      imap_user: document.getElementById("cfgImapUser")?.value || "",
+      imap_app_password: document.getElementById("cfgImapPass")?.value || "",
       tailscale_auth_key: document.getElementById("cfgTailscaleKey").value,
       rustdesk_id: document.getElementById("cfgRustdeskId").value,
     });
@@ -3206,11 +3260,289 @@ function setupVoiceModuleListeners() {
   });
 }
 
+// ============================================================================
+// ETAPA 2 OPERACIONAL: TRIAGEM DE E-MAILS, WHATSAPP & CONTROLE CELULAR -> PC
+// ============================================================================
+function runStaticEmailScan(ov) {
+  const mgrPhone = (ov.settings.whatsapp_manager_phone || "5511999999999").replace(/\D/g, "");
+  const salesPhone = (ov.settings.whatsapp_sales_phone || "5511988888888").replace(/\D/g, "");
+  if (!ov.emails.length) {
+    ov.emails = [
+      {
+        id: 1,
+        sender_name: "Financeiro Distribuidora Nacional",
+        subject: "URGENTE: Vencimento Hoje Boleto NF-e #94821 (R$ 2.108,73)",
+        snippet: "A parcela 001 vence na data de hoje. Evite bloqueio automático de faturamento.",
+        received_at: "Hoje 08:12",
+        category: "URGENT_MANAGEMENT",
+        whatsapp_target: "GERENCIA",
+        whatsapp_link: `https://wa.me/${mgrPhone}?text=${encodeURIComponent("🚨 *[URGENTE GERÊNCIA]* Boleto NF-e #94821 R$ 2.108,73 vence hoje!")}`,
+        action_taken: "Encaminhado alerta prioritário para WhatsApp da Gerência.",
+        recommended_followup: "Confirmar pagamento do boleto NF-e #94821 com o financeiro hoje.",
+        followup_done: 0,
+      },
+      {
+        id: 2,
+        sender_name: "Oficina Mecânica Irmãos Silva",
+        subject: "PEDIDO DE PEÇAS - Fiat Strada 2022 e Gol 1.6",
+        snippet: "Preciso separar p/ motoboy retirar: 2 Filtros OC504, 1 Pastilha Strada Cobreq e 1 Pastilha Gol Bosch.",
+        received_at: "Hoje 08:45",
+        category: "ORDER_SALES",
+        whatsapp_target: "EQUIPE_VENDAS",
+        whatsapp_link: `https://wa.me/${salesPhone}?text=${encodeURIComponent("🟢 *[NOVO PEDIDO - VENDAS]* Oficina Irmãos Silva pediu: 2x OC504 + Pastilhas Strada/Gol!")}`,
+        action_taken: "Encaminhado pedido para WhatsApp da Equipe de Vendas.",
+        recommended_followup: "Confirmar faturamento do pedido da Oficina Irmãos Silva no PDV/Olist.",
+        followup_done: 0,
+      },
+      {
+        id: 3,
+        sender_name: "Faturamento Cofap / Marelli",
+        subject: "Envio Automático NF-e #94821 - Arquivo XML Anexo",
+        snippet: "Segue anexo o arquivo XML autorizado pela SEFAZ para entrada no estoque.",
+        received_at: "Hoje 09:05",
+        category: "NFE_XML",
+        whatsapp_target: "",
+        whatsapp_link: "",
+        action_taken: "Anexo XML extraído automaticamente para conferência de prateleiras.",
+        recommended_followup: "Conferir mercadoria física e imprimir Romaneio de Guarda.",
+        followup_done: 0,
+      },
+      {
+        id: 4,
+        sender_name: "Auto Elétrica Estrela",
+        subject: "Cotação: 3 Baterias Moura 60Ah M60GD",
+        snippet: "Conseguem preço de atacado para entrega hoje à tarde?",
+        received_at: "Hoje 09:30",
+        category: "ORDER_SALES",
+        whatsapp_target: "EQUIPE_VENDAS",
+        whatsapp_link: `https://wa.me/${salesPhone}?text=${encodeURIComponent("🟢 *[COTAÇÃO - VENDAS]* Auto Elétrica Estrela cotando 3 Baterias Moura 60Ah!")}`,
+        action_taken: "Encaminhado para WhatsApp da Equipe de Vendas.",
+        recommended_followup: "Enviar proposta das 3 baterias Moura pelo WhatsApp em até 30 min.",
+        followup_done: 0,
+      },
+      {
+        id: 5,
+        sender_name: "Promoções Milionárias Online",
+        subject: "GANHE PRÊMIO AGORA! Clique aqui sorteio criptomoeda",
+        snippet: "Marketing lista fria automática.",
+        received_at: "Hoje 09:41",
+        category: "SPAM_DELETED",
+        action_taken: "🗑️ Deletado automaticamente (Spam bloqueado).",
+        recommended_followup: "",
+        followup_done: 1,
+      },
+    ];
+    saveOverlay(ov);
+  }
+  return buildStaticEmailOverview(ov, { urgent_mgr: 1, orders_sales: 2, xml_nfe: 1, spam_deleted: 1 });
+}
+
+function buildStaticEmailOverview(ov, scanCounts = null) {
+  const recs = ov.emails
+    .filter((e) => e.recommended_followup && !e.followup_done && e.category !== "SPAM_DELETED")
+    .map((e) => ({
+      email_id: e.id,
+      priority: e.category === "URGENT_MANAGEMENT" ? "ALTA" : "MÉDIA",
+      sector: e.whatsapp_target || "ESTOQUE",
+      title: e.subject,
+      recommendation: e.recommended_followup,
+      whatsapp_link: e.whatsapp_link,
+    }));
+  return {
+    scan_counts: scanCounts,
+    emails: ov.emails.filter((e) => e.category !== "SPAM_DELETED"),
+    spam_deleted_log: ov.emails.filter((e) => e.category === "SPAM_DELETED"),
+    recommendations: recs,
+    remote_jobs: [...ov.remoteJobs].reverse(),
+  };
+}
+
+async function loadEmailMobileView() {
+  const data = await apiGet("/api/ops/emails");
+  renderEmailMobileOverview(data);
+}
+
+function renderEmailMobileOverview(data) {
+  // 1. Fila de ordens remotas Celular -> PC
+  const jobsWrap = document.getElementById("remotePcJobsWrap");
+  const jobs = data.remote_jobs || [];
+  jobsWrap.innerHTML = jobs.length
+    ? `<div style="margin-top:8px">
+        <div class="mech-spec-label" style="margin-bottom:6px">Últimas Ordens Enviadas do Celular para o Computador Central:</div>
+        ${jobs
+          .slice(0, 6)
+          .map(
+            (j) => `
+          <div class="shelf-mini-item" style="margin-bottom:5px">
+            <div>📱 <strong>"${esc(j.command_text)}"</strong> → <span class="muted-text">${esc(j.result_summary)}</span></div>
+            <span class="part-stock-pill">${esc(j.status)}</span>
+          </div>`
+          )
+          .join("")}
+       </div>`
+    : "";
+
+  // 2. Recomendações de seguimento (Follow-up)
+  const recWrap = document.getElementById("followupRecommendationsWrap");
+  const recs = data.recommendations || [];
+  recWrap.innerHTML = recs.length
+    ? recs
+        .map(
+          (r) => `
+        <div class="family-row" style="border-left:4px solid ${r.priority === "ALTA" ? "#dc2626" : "#2563eb"}">
+          <div>
+            <div class="part-codes-grid" style="margin-bottom:4px">
+              <span class="shelf-badge">${esc(r.priority)} • SETOR: ${esc(r.sector)}</span>
+            </div>
+            <div class="row-title">${esc(r.title)}</div>
+            <div class="row-subtitle">👉 <strong>Recomendação:</strong> ${esc(r.recommendation)}</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap">
+            ${r.whatsapp_link ? `<a href="${esc(r.whatsapp_link)}" target="_blank" class="btn btn-primary btn-sm">📲 Abrir no WhatsApp</a>` : ""}
+            ${r.email_id ? `<button class="btn btn-outline btn-sm btn-done-followup" data-eid="${r.email_id}">✓ Concluído</button>` : ""}
+          </div>
+        </div>`
+        )
+        .join("")
+    : `<p class="muted-text">Clique em <strong>"📬 Ler Caixa de E-mail Agora"</strong> acima para analisar todas as mensagens recebidas e gerar recomendações de acompanhamento!</p>`;
+
+  recWrap.querySelectorAll(".btn-done-followup").forEach((b) => {
+    b.addEventListener("click", async () => {
+      await apiPost("/api/ops/followup-done", { email_id: Number(b.dataset.eid) });
+      showToast("Processo marcado como acompanhado/concluído!");
+      await loadEmailMobileView();
+    });
+  });
+
+  // 3. E-mails Triados
+  const badgeForCat = (cat) => {
+    if (cat === "URGENT_MANAGEMENT") return `<span class="shelf-badge" style="background:#fee2e2;color:#991b1b;border-color:#fecaca">🔴 URGENTE → WHATS GERÊNCIA</span>`;
+    if (cat === "ORDER_SALES") return `<span class="part-stock-pill">🟢 PEDIDO → WHATS EQUIPE VENDAS</span>`;
+    if (cat === "NFE_XML") return `<span class="step-pill step-pill-blue">📄 NF-e XML → FILA ESTOQUE</span>`;
+    return `<span class="tag-cat">INFORMATIVO</span>`;
+  };
+
+  const emails = data.emails || [];
+  document.getElementById("triagedEmailsWrap").innerHTML = emails.length
+    ? emails
+        .map(
+          (e) => `
+        <div class="donor-item" style="flex-direction:column;align-items:stretch;gap:6px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+            ${badgeForCat(e.category)}
+            <span class="muted-text">${esc(e.received_at)}</span>
+          </div>
+          <div class="row-title">${esc(e.subject)}</div>
+          <div class="row-subtitle"><strong>De:</strong> ${esc(e.sender_name)} — ${esc(e.snippet)}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;flex-wrap:wrap;gap:8px">
+            <span class="muted-text" style="font-size:0.74rem">✅ ${esc(e.action_taken)}</span>
+            ${e.whatsapp_link ? `<a href="${esc(e.whatsapp_link)}" target="_blank" class="btn btn-outline btn-sm">📲 Enviar p/ WhatsApp (${esc(e.whatsapp_target)})</a>` : ""}
+          </div>
+        </div>`
+        )
+        .join("")
+    : `<p class="muted-text">Nenhuma mensagem triada ainda. Clique em Ler Caixa de E-mail Agora.</p>`;
+
+  // 4. Spams Deletados
+  const spams = data.spam_deleted_log || [];
+  document.getElementById("deletedSpamWrap").innerHTML = spams.length
+    ? spams
+        .map(
+          (s) => `
+        <div class="shelf-mini-item">
+          <div>
+            <strong>${esc(s.subject)}</strong><br/>
+            <span class="muted-text">Remetente bloqueado: ${esc(s.sender_name)} • ${esc(s.action_taken)}</span>
+          </div>
+          <span class="tag-cat">DELETADO</span>
+        </div>`
+        )
+        .join("")
+    : `<p class="muted-text">Caixa limpa — nenhum spam pendente.</p>`;
+}
+
+async function sendMobileOrderToPc(cmdText) {
+  if (!cmdText || !cmdText.trim()) return;
+  document.getElementById("mobileOrderInput").value = cmdText.trim();
+  const res = await apiPost("/api/ops/mobile-order", {
+    command_text: cmdText.trim(),
+    origin_device: "CELULAR_REMOTO",
+  });
+  const fb = document.getElementById("mobileOrderFeedbackBox");
+  fb.classList.remove("hidden");
+  fb.innerHTML = `📱➡️💻 <strong>Servidor Central Respondeu:</strong> ${esc(res.spoken_reply)}`;
+  speakPortuguese(res.spoken_reply);
+  await loadEmailMobileView();
+}
+
+function startPcPrintJobPoller() {
+  // Se esta aba estiver aberta no Computador Central (não em ?modo=celular), escuta ordens vindas do celular para acionar a impressora!
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("modo") === "celular") {
+    const tabBtn = document.querySelector('#mainModuleTabs .module-tab[data-view="emailmobile"]');
+    if (tabBtn) tabBtn.click();
+    return;
+  }
+
+  setInterval(async () => {
+    try {
+      if (staticStore.isStatic) return;
+      const poll = await apiGet("/api/ops/pc-print-poll");
+      for (const job of poll.jobs || []) {
+        showToast(`📱 Ordem recebida do Celular: "${job.command_text}" — Imprimindo neste PC!`);
+        const vTab = document.querySelector('#mainModuleTabs .module-tab[data-view="voice"]');
+        if (vTab) vTab.click();
+        if (job.payload && job.payload.cards_type) {
+          renderVoiceResultCanvas({ ...job.payload, auto_print: true });
+        }
+      }
+    } catch (_) {}
+  }, 4500);
+}
+
+function setupEmailAndMobileListeners() {
+  document.getElementById("btnScanEmailsNow")?.addEventListener("click", async () => {
+    const res = await apiPost("/api/ops/emails/scan", {});
+    renderEmailMobileOverview(res);
+    const sc = res.scan_counts || {};
+    const msg = `E-mails processados: ${sc.urgent_mgr || 0} urgentes para Gerência, ${sc.orders_sales || 0} pedidos para Vendas, ${sc.xml_nfe || 0} XMLs extraídos e ${sc.spam_deleted || 0} spams deletados!`;
+    showToast(msg);
+    speakPortuguese(msg);
+  });
+
+  document.getElementById("mobileCustomOrderForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    sendMobileOrderToPc(document.getElementById("mobileOrderInput").value);
+  });
+
+  document.querySelectorAll("#mobileQuickActionsGrid [data-mob-cmd]").forEach((btn) => {
+    btn.addEventListener("click", () => sendMobileOrderToPc(btn.dataset.mobCmd));
+  });
+
+  document.getElementById("btnMobileVoiceOrder")?.addEventListener("click", () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      showToast("Use Chrome/Safari no celular para falar, ou toque nos botões rápidos abaixo!");
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = "pt-BR";
+    rec.onstart = () => showToast("🔴 Fale no celular a ordem para o Computador Central...");
+    rec.onresult = (ev) => {
+      const txt = ev.results[0][0].transcript;
+      sendMobileOrderToPc(txt);
+    };
+    rec.start();
+  });
+}
+
 (async function init() {
   setupEventListeners();
   setupLayoutLab();
   setupWmsAndNfeModule();
   setupCommercialHubListeners();
   setupVoiceModuleListeners();
+  setupEmailAndMobileListeners();
   await Promise.all([loadStats(), loadBrands(), refreshOutboxPill()]);
+  startPcPrintJobPoller();
 })();
