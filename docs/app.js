@@ -85,11 +85,43 @@ function getOverlay() {
       sales: raw.sales || [],
       movements: raw.movements || [],
       settings: raw.settings || {},
+      issuedInvoices: raw.issuedInvoices || [
+        {
+          id: 1,
+          direction: "SAÍDA (VENDA)",
+          nfe_number: "001041",
+          series: "1",
+          access_key: "35261100000000000100550010000010411928374650",
+          customer_name: "Oficina Mecânica Irmãos Silva Ltda",
+          customer_doc: "18.440.912/0001-30",
+          total_brl: 273.40,
+          issued_at: "2026-11-28 08:30",
+          status: "AUTORIZADA",
+          items: [
+            { sku: "DST-FLT-001", name: "Filtro de Óleo Motor Fire/Firefly Mahle OC504", qty: 4, unit_price: 24.90, total: 99.60 },
+            { sku: "DST-FRE-201", name: "Jogo Pastilhas Dianteiras Fiat Strada Cobreq N-541", qty: 2, unit_price: 86.90, total: 173.80 },
+          ],
+        },
+        {
+          id: 2,
+          direction: "SAÍDA (VENDA)",
+          nfe_number: "001042",
+          series: "1",
+          access_key: "35261100000000000100550010000010421928374651",
+          customer_name: "Auto Center Rápido Paulista",
+          customer_doc: "29.112.500/0001-11",
+          total_brl: 469.00,
+          issued_at: "2026-11-28 10:15",
+          status: "AUTORIZADA",
+          items: [{ sku: "DST-ELE-701", name: "Bateria Automotiva 60Ah Moura M60GD", qty: 1, unit_price: 469.00, total: 469.00 }],
+        },
+      ],
+      voiceLogs: raw.voiceLogs || [],
       stockAdjusts: raw.stockAdjusts || {},
       partShelves: raw.partShelves || {},
     };
   } catch {
-    return { parts: [], apps: [], shelves: [], nfes: [], sales: [], movements: [], settings: {}, stockAdjusts: {}, partShelves: {} };
+    return { parts: [], apps: [], shelves: [], nfes: [], sales: [], movements: [], settings: {}, issuedInvoices: [], voiceLogs: [], stockAdjusts: {}, partShelves: {} };
   }
 }
 
@@ -469,6 +501,10 @@ async function staticGet(url) {
       google_apps_script_code: "// Abra no Servidor Local para copiar o código completo do Webhook Google Sheets",
     };
   }
+
+  if (pathname === "/api/voice/history") {
+    return { logs: [...ov.voiceLogs].reverse().slice(0, 20), recent_invoices: [...ov.issuedInvoices].reverse() };
+  }
   return {};
 }
 
@@ -795,6 +831,10 @@ async function staticPost(url, body) {
 
   if (url === "/api/hub/remote-update") {
     return { ok: true, output: "Modo Estático Online já está na versão mais recente publicada." };
+  }
+
+  if (url === "/api/voice/command") {
+    return executeStaticVoiceCommand(body, ov);
   }
 
   return { summary: "Salvo na sessão local do navegador (Modo Estático GitHub Pages)!", articles_processed: 1, applications_linked: 1 };
@@ -2253,19 +2293,21 @@ function renderPutawaySlip(nfe, route) {
 }
 
 function setupWmsAndNfeModule() {
-  // Alternância entre as 6 abas principais do Sistema Comercial da Loja
+  // Alternância entre as 7 abas principais do Sistema Comercial da Loja
   document.querySelectorAll("#mainModuleTabs .module-tab").forEach((tab) => {
     tab.addEventListener("click", async () => {
       document.querySelectorAll("#mainModuleTabs .module-tab").forEach((t) => t.classList.remove("active"));
       tab.classList.add("active");
       const view = tab.dataset.view;
       document.getElementById("viewCatalogSection").classList.toggle("hidden", view !== "catalog");
+      document.getElementById("viewVoiceSection").classList.toggle("hidden", view !== "voice");
       document.getElementById("viewPosSection").classList.toggle("hidden", view !== "pos");
       document.getElementById("viewNfeSection").classList.toggle("hidden", view !== "nfe");
       document.getElementById("viewWmsSection").classList.toggle("hidden", view !== "wms");
       document.getElementById("viewAccountingSection").classList.toggle("hidden", view !== "accounting");
       document.getElementById("viewServerHubSection").classList.toggle("hidden", view !== "serverhub");
 
+      if (view === "voice") await loadVoiceView();
       if (view === "pos") await loadPosView();
       if (view === "nfe") await loadNfeView();
       if (view === "wms") await loadWmsView();
@@ -2664,10 +2706,511 @@ function setupCommercialHubListeners() {
   });
 }
 
+// ============================================================================
+// ETAPA 1 OPERACIONAL: ASSISTENTE DE COMANDOS POR VOZ OLIST / TINY ERP
+// ============================================================================
+let voiceState = {
+  recognition: null,
+  isListening: false,
+  pendingDraft: null,
+  lastInvoices: [],
+};
+
+async function executeStaticVoiceCommand(body, ov) {
+  const transcript = (body.transcript || "").trim();
+  const low = transcript.toLowerCase();
+  const dash = await staticGet("/api/hub/dashboard");
+  const prods = await staticGet("/api/hub/pos-products");
+  const nums = low.match(/\b(\d{1,10})\b/);
+  const firstNum = nums ? nums[1] : "";
+
+  const finish = (intent, spoken, extra = {}) => {
+    ov.voiceLogs.push({ created_at: new Date().toISOString().slice(0, 19).replace("T", " "), transcript, intent, spoken_reply: spoken, status: "OK" });
+    saveOverlay(ov);
+    return { ok: true, transcript, intent, olist_mode: "LOCAL_TWIN", spoken_reply: spoken, store: dash.settings, ...extra };
+  };
+
+  if (body.pending_draft) {
+    if (["confirmar", "confirmo", "sim", "pode emitir", "autorizar"].some((w) => low.includes(w))) {
+      const nextNum = String(1041 + ov.issuedInvoices.length).padStart(6, "0");
+      const newInv = {
+        id: ov.issuedInvoices.length + 1,
+        direction: "SAÍDA (VENDA)",
+        nfe_number: nextNum,
+        series: "1",
+        access_key: `3526110000000000010055001${nextNum}1928374659`,
+        customer_name: body.pending_draft.customer_name,
+        customer_doc: body.pending_draft.customer_doc || "",
+        total_brl: body.pending_draft.total_brl,
+        issued_at: new Date().toISOString().slice(0, 16).replace("T", " "),
+        status: "AUTORIZADA",
+        items: body.pending_draft.items,
+      };
+      ov.issuedInvoices.push(newInv);
+      saveOverlay(ov);
+      return finish("CONFIRM_PENDING", `Nota Fiscal número ${Number(nextNum)} emitida e autorizada para ${newInv.customer_name}. DANFE pronta na tela para impressão!`, {
+        clear_pending: true,
+        cards_type: "printable_danfe",
+        invoice: newInv,
+      });
+    }
+    if (["cancelar", "não", "nao"].some((w) => low.includes(w))) {
+      return finish("CANCEL_PENDING", "Emissão cancelada com segurança.", { clear_pending: true });
+    }
+  }
+
+  if (low.includes("imprimir") || low.includes("danfe")) {
+    const inv = firstNum
+      ? ov.issuedInvoices.find((i) => Number(i.nfe_number) === Number(firstNum) || i.nfe_number.includes(firstNum))
+      : ov.issuedInvoices[ov.issuedInvoices.length - 1];
+    if (inv) {
+      return finish("PRINT_INVOICE", `Abrindo DANFE da Nota Fiscal ${Number(inv.nfe_number)} de ${inv.customer_name} para impressão.`, {
+        cards_type: "printable_danfe",
+        invoice: inv,
+        auto_print: true,
+      });
+    }
+  }
+
+  if (low.includes("xml")) {
+    const staged = await staticPost("/api/wms/nfe/parse", { use_sample: true });
+    const res = await staticPost(`/api/wms/nfe/${staged.id}/confirm`, { items: [] });
+    return finish("REGISTER_XML_NFE", `Nota XML número ${staged.nfe_number} de ${staged.supplier_name} cadastrada no estoque com ${res.total_units_added} unidades endereçadas nas prateleiras!`, {
+      cards_type: "putaway_done",
+      putaway: res,
+    });
+  }
+
+  if (["relatório", "relatorio", "faturamento", "contas a pagar", "estoque mínimo", "estoque minimo"].some((w) => low.includes(w))) {
+    let rtype = "geral";
+    if (low.includes("estoque")) rtype = "estoque_critico";
+    else if (low.includes("pagar") || low.includes("boleto")) rtype = "contas_pagar";
+    else if (low.includes("faturamento") || low.includes("lucro")) rtype = "faturamento";
+    return finish(
+      "GENERATE_REPORT",
+      `Relatório gerado na tela: Faturamento bruto de R$ ${dash.sales.gross_revenue.toFixed(2)}, lucro imediato de R$ ${dash.sales.gross_profit.toFixed(2)} e ${dash.low_stock_alerts.length} alertas de reposição.`,
+      { cards_type: "printable_report", report_type: rtype, dashboard: dash, generated_at: new Date().toLocaleString("pt-BR") }
+    );
+  }
+
+  if (["emitir nota", "gerar nota", "faturar", "fazer nota"].some((w) => low.includes(w))) {
+    const p0 = prods[0];
+    const mCli = transcript.match(/(?:para|cliente)\s+([a-zA-ZÀ-ÿ0-9\s&\.-]+)/i);
+    const cli = mCli ? mCli[1].trim() : "Oficina Cliente Balcão";
+    const draft = {
+      order_number: "AVULSA",
+      customer_name: cli,
+      customer_doc: "",
+      total_brl: Math.round((p0.wholesale_price_brl || 49.9) * 2 * 100) / 100,
+      items: [{ sku: p0.distributor_sku, name: p0.name, qty: 2, unit_price: p0.wholesale_price_brl || 49.9, total: Math.round((p0.wholesale_price_brl || 49.9) * 2 * 100) / 100 }],
+    };
+    return finish("PREPARE_ISSUE_NFE", `Preparei a Nota Fiscal para ${draft.customer_name} no valor de R$ ${draft.total_brl.toFixed(2)}. Diga CONFIRMAR ou clique no botão verde para autorizar.`, {
+      cards_type: "confirm_nfe",
+      pending_draft: draft,
+    });
+  }
+
+  if (low.includes("nota") || low.includes("nfe")) {
+    const allInvs = [
+      ...[...ov.issuedInvoices].reverse(),
+      ...ov.nfes.map((n) => ({ id: n.id, direction: "ENTRADA (COMPRA XML)", nfe_number: n.nfe_number, series: n.series, access_key: n.access_key, customer_name: n.supplier_name, total_brl: n.total_nfe, issued_at: n.issue_date, status: n.status, items: [] })),
+    ];
+    return finish("SEARCH_INVOICES", `Encontrei ${allInvs.length} notas fiscais registradas. Clique em Imprimir DANFE em qualquer nota ou peça por voz.`, {
+      cards_type: "invoices_list",
+      invoices: allInvs,
+    });
+  }
+
+  if (["estoque", "saldo", "prateleira", "preço", "preco"].some((w) => low.includes(w))) {
+    const cleanQ = low
+      .replace(/[^\w\sÀ-ÿ-]/g, " ")
+      .replace(/\b(qual|quais|o|a|os|as|e|estoque|saldo|prateleira|onde|fica|preço|preco|do|da|de|no|na|tiny|olist|peça|peca)\b/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const matches = await staticGet(`/api/hub/pos-products?q=${encodeURIComponent(cleanQ)}`);
+    if (matches.length) {
+      const t = matches[0];
+      return finish("QUERY_STOCK", `Temos ${t.stock_qty} ${t.unit} de ${t.manufacturer_brand} ${t.manufacturer_code} na prateleira ${t.shelf_code}, custando R$ ${(t.wholesale_price_brl || 0).toFixed(2)}.`, {
+        cards_type: "stock_list",
+        items: matches.slice(0, 10),
+      });
+    }
+  }
+
+  return finish("HELP", "Posso emitir notas fiscais, buscar notas para imprimir DANFE, cadastrar XMLs no estoque, consultar prateleiras ou gerar relatórios. Clique em um exemplo acima ou fale novamente!", {
+    cards_type: "help",
+  });
+}
+
+function speakPortuguese(text) {
+  if (!document.getElementById("chkVoiceSpeakBack")?.checked) return;
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const ut = new SpeechSynthesisUtterance(text);
+  ut.lang = "pt-BR";
+  ut.rate = 1.06;
+  window.speechSynthesis.speak(ut);
+}
+
+async function runVoiceCommandText(text) {
+  if (!text || !text.trim()) return;
+  document.getElementById("voiceTranscriptInput").value = text.trim();
+
+  const res = await apiPost("/api/voice/command", {
+    transcript: text.trim(),
+    pending_draft: voiceState.pendingDraft,
+  });
+
+  if (res.clear_pending) voiceState.pendingDraft = null;
+  if (res.pending_draft) voiceState.pendingDraft = res.pending_draft;
+
+  document.getElementById("voiceModeBadge").textContent =
+    res.olist_mode === "LIVE_API" ? "🟢 Conectado à API Olist/Tiny Real" : "🔵 Modo Gêmeo Local (Pronto p/ Token Olist)";
+
+  const banner = document.getElementById("voiceReplyBanner");
+  banner.classList.remove("hidden");
+  banner.innerHTML = `🔊 <strong>Resposta do Assistente:</strong> ${esc(res.spoken_reply)}`;
+
+  speakPortuguese(res.spoken_reply);
+  renderVoiceResultCanvas(res);
+  await Promise.all([loadStats(), refreshOutboxPill(), loadVoiceHistory()]);
+}
+
+function renderDanfeHtml(inv, store) {
+  const items = inv.items || [];
+  return `
+    <div class="danfe-a4-sheet">
+      <div class="subcat-top-bar no-print" style="margin-bottom:14px">
+        <span class="part-stock-pill">✅ DOCUMENTO FISCAL PRONTO PARA IMPRESSÃO</span>
+        <div style="display:flex;gap:8px">
+          ${inv.danfe_url ? `<a href="${esc(inv.danfe_url)}" target="_blank" class="btn btn-outline btn-sm">📄 Abrir PDF Oficial Tiny</a>` : ""}
+          <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">🖨️ Imprimir DANFE Agora</button>
+        </div>
+      </div>
+      <div class="danfe-header-box">
+        <div>
+          <div style="font-size:0.72rem;font-weight:700;color:var(--text-muted)">EMITENTE</div>
+          <div style="font-size:1.05rem;font-weight:800">${esc(store?.store_trade_name || "AUTOPEÇAS PRO")}</div>
+          <div style="font-size:0.8rem">CNPJ: ${esc(store?.store_cnpj || "00.000.000/0001-00")}</div>
+        </div>
+        <div style="text-align:center;border-left:1px solid #cbd5e1;border-right:1px solid #cbd5e1;padding:0 10px">
+          <div style="font-size:1.1rem;font-weight:900">DANFE</div>
+          <div style="font-size:0.72rem">Documento Auxiliar da NF-e</div>
+          <div style="font-size:0.92rem;font-weight:800;margin-top:4px">Nº ${esc(inv.nfe_number)} • Série ${esc(inv.series || "1")}</div>
+        </div>
+        <div>
+          <div style="font-size:0.72rem;font-weight:700;color:var(--text-muted)">CHAVE DE ACESSO SEFAZ (44 DÍGITOS)</div>
+          <div class="danfe-key-box">${esc(inv.access_key || "")}</div>
+          <div style="font-size:0.74rem;margin-top:4px">Status: <strong>${esc(inv.status)}</strong> • Emissão: ${esc(inv.issued_at)}</div>
+        </div>
+      </div>
+
+      <div class="nfe-summary-grid" style="margin-top:0">
+        <div class="mech-spec-box"><div class="mech-spec-label">Destinatário / Cliente</div><div class="mech-spec-val">${esc(inv.customer_name)}</div></div>
+        <div class="mech-spec-box"><div class="mech-spec-label">CPF / CNPJ Destinatário</div><div class="mech-spec-val">${esc(inv.customer_doc || "Consumidor")}</div></div>
+        <div class="mech-spec-box"><div class="mech-spec-label">Valor Total da Nota</div><div class="mech-spec-val">${fmtMoney(inv.total_brl)}</div></div>
+      </div>
+
+      <table class="nfe-items-table">
+        <thead>
+          <tr><th>Código SKU</th><th>Descrição do Produto / Peça</th><th>Qtd</th><th>Vlr. Unitário</th><th>Total Item</th></tr>
+        </thead>
+        <tbody>
+          ${
+            items.length
+              ? items
+                  .map(
+                    (it) => `
+                <tr>
+                  <td><strong>${esc(it.sku)}</strong></td>
+                  <td>${esc(it.name)}</td>
+                  <td>${it.qty} UN</td>
+                  <td>${fmtMoney(it.unit_price)}</td>
+                  <td><strong>${fmtMoney(it.total)}</strong></td>
+                </tr>`
+                  )
+                  .join("")
+              : `<tr><td colspan="5">Nota consolidada — Valor Total ${fmtMoney(inv.total_brl)}</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderVoiceResultCanvas(res) {
+  const zone = document.getElementById("printableDocumentZone");
+  const ctype = res.cards_type;
+
+  if (ctype === "confirm_nfe" && res.pending_draft) {
+    const d = res.pending_draft;
+    zone.innerHTML = `
+      <div class="nfe-stage-card">
+        <div class="subcat-top-bar">
+          <div>
+            <span class="shelf-badge">🛡️ TRAVA DE CONFIRMAÇÃO FISCAL SEFAZ / OLIST</span>
+            <h3 style="margin-top:6px">Confirmar Emissão de NF-e para: ${esc(d.customer_name)}?</h3>
+            <p class="muted-text">Diga em voz alta <strong>"CONFIRMAR"</strong> ou clique no botão abaixo para autorizar.</p>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-outline" id="btnCancelVoiceDraft">Cancelar</button>
+            <button class="btn btn-primary" id="btnConfirmVoiceDraft">✅ Confirmar & Emitir Nota (${fmtMoney(d.total_brl)})</button>
+          </div>
+        </div>
+        <table class="nfe-items-table" style="margin-top:12px">
+          <thead><tr><th>SKU</th><th>Peça</th><th>Qtd</th><th>Unitário</th><th>Subtotal</th></tr></thead>
+          <tbody>
+            ${d.items.map((i) => `<tr><td><strong>${esc(i.sku)}</strong></td><td>${esc(i.name)}</td><td>${i.qty}</td><td>${fmtMoney(i.unit_price)}</td><td><strong>${fmtMoney(i.total)}</strong></td></tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+    document.getElementById("btnConfirmVoiceDraft").addEventListener("click", () => runVoiceCommandText("Confirmar emissão"));
+    document.getElementById("btnCancelVoiceDraft").addEventListener("click", () => runVoiceCommandText("Cancelar"));
+    return;
+  }
+
+  if (ctype === "printable_danfe" && res.invoice) {
+    zone.innerHTML = renderDanfeHtml(res.invoice, res.store);
+    if (res.auto_print) setTimeout(() => window.print(), 350);
+    return;
+  }
+
+  if (ctype === "invoices_list") {
+    voiceState.lastInvoices = res.invoices || [];
+    zone.innerHTML = `
+      <div class="subcategories-sandbox">
+        <div class="subcat-top-bar" style="margin-bottom:10px">
+          <h3>🧾 Notas Fiscais Localizadas (${voiceState.lastInvoices.length})</h3>
+          <button class="btn btn-outline btn-sm no-print" onclick="window.print()">🖨️ Imprimir Lista</button>
+        </div>
+        <div class="nfe-table-scroll">
+          <table class="nfe-items-table">
+            <thead><tr><th>Tipo</th><th>Nº NF-e</th><th>Cliente / Fornecedor</th><th>Emissão</th><th>Valor Total</th><th>Status</th><th class="no-print">Ação</th></tr></thead>
+            <tbody>
+              ${voiceState.lastInvoices
+                .map(
+                  (inv, idx) => `
+                <tr>
+                  <td><span class="tag-cat">${esc(inv.direction)}</span></td>
+                  <td><strong>#${esc(inv.nfe_number)}</strong></td>
+                  <td><strong>${esc(inv.customer_name)}</strong></td>
+                  <td>${esc(inv.issued_at)}</td>
+                  <td><strong>${fmtMoney(inv.total_brl)}</strong></td>
+                  <td><span class="part-stock-pill">${esc(inv.status)}</span></td>
+                  <td class="no-print">
+                    <button class="btn btn-primary btn-sm btn-print-inv-row" data-idx="${idx}">🖨️ Abrir / Imprimir DANFE</button>
+                  </td>
+                </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    zone.querySelectorAll(".btn-print-inv-row").forEach((b) => {
+      b.addEventListener("click", () => {
+        const inv = voiceState.lastInvoices[Number(b.dataset.idx)];
+        zone.innerHTML = renderDanfeHtml(inv, res.store);
+      });
+    });
+    return;
+  }
+
+  if (ctype === "printable_report" && res.dashboard) {
+    const d = res.dashboard;
+    zone.innerHTML = `
+      <div class="danfe-a4-sheet">
+        <div class="subcat-top-bar" style="margin-bottom:14px">
+          <div>
+            <span class="step-pill step-pill-blue">RELATÓRIO GERENCIAL & OPERACIONAL OLIST / LOJA</span>
+            <h3 style="margin-top:4px">${esc(res.store?.store_trade_name || "AUTOPEÇAS PRO")} — Emitido em ${esc(res.generated_at)}</h3>
+          </div>
+          <button class="btn btn-primary btn-sm no-print" onclick="window.print()">🖨️ Imprimir Relatório A4</button>
+        </div>
+        <div class="wms-kpi-strip">
+          <div class="wms-kpi-card"><div class="wms-kpi-label">Faturamento Vendas</div><div class="wms-kpi-val">${fmtMoney(d.sales.gross_revenue)}</div></div>
+          <div class="wms-kpi-card"><div class="wms-kpi-label">CMV (Custo Peças)</div><div class="wms-kpi-val">${fmtMoney(d.sales.total_cmv)}</div></div>
+          <div class="wms-kpi-card"><div class="wms-kpi-label">Lucro Bruto Real</div><div class="wms-kpi-val" style="color:var(--success)">${fmtMoney(d.sales.gross_profit)}</div></div>
+          <div class="wms-kpi-card"><div class="wms-kpi-label">Compras NF-e Entrada</div><div class="wms-kpi-val">${fmtMoney(d.purchases.purchases_total)}</div></div>
+        </div>
+        <h4 style="margin:12px 0 6px">Itens em Alerta de Estoque Mínimo (${d.low_stock_alerts.length})</h4>
+        <table class="nfe-items-table">
+          <thead><tr><th>SKU</th><th>Peça</th><th>Prateleira WMS</th><th>Saldo Atual</th><th>Mínimo</th></tr></thead>
+          <tbody>
+            ${
+              d.low_stock_alerts.length
+                ? d.low_stock_alerts.map((p) => `<tr><td><strong>${esc(p.distributor_sku)}</strong></td><td>${esc(p.name)}</td><td>${esc(p.shelf_code)}</td><td><strong>${p.stock_qty}</strong></td><td>${p.min_stock}</td></tr>`).join("")
+                : `<tr><td colspan="5">Nenhum item crítico abaixo do estoque mínimo!</td></tr>`
+            }
+          </tbody>
+        </table>
+        <h4 style="margin:16px 0 6px">Contas a Pagar / Duplicatas Extraídas (${d.accounts_payable.length})</h4>
+        <table class="nfe-items-table">
+          <thead><tr><th>Vencimento</th><th>NF-e</th><th>Fornecedor</th><th>Valor Boleto</th></tr></thead>
+          <tbody>
+            ${
+              d.accounts_payable.length
+                ? d.accounts_payable.map((p) => `<tr><td><strong>${esc(p.due_date)}</strong></td><td>#${esc(p.nfe_number)}</td><td>${esc(p.supplier_name)}</td><td><strong>${fmtMoney(p.amount)}</strong></td></tr>`).join("")
+                : `<tr><td colspan="4">Sem boletos pendentes cadastrados.</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    `;
+    if (res.auto_print) setTimeout(() => window.print(), 350);
+    return;
+  }
+
+  if (ctype === "stock_list") {
+    zone.innerHTML = `
+      <div class="subcategories-sandbox">
+        <h3 style="margin-bottom:10px">📍 Posição de Estoque & Prateleiras Encontradas</h3>
+        <div class="list-stack">
+          ${(res.items || [])
+            .map(
+              (it) => `
+            <div class="family-row">
+              <div>
+                <div class="row-title">${esc(it.manufacturer_brand)} ${esc(it.manufacturer_code)} — ${esc(it.name)}</div>
+                <div class="part-codes-grid" style="margin-top:4px">
+                  <span class="code-chip">SKU: <strong>${esc(it.distributor_sku)}</strong></span>
+                  <span class="shelf-badge">📍 Prateleira: ${esc(it.shelf_code)}</span>
+                </div>
+              </div>
+              <div style="text-align:right">
+                <div class="part-price">${fmtMoney(it.wholesale_price_brl)}</div>
+                <span class="part-stock-pill">${it.stock_qty} ${esc(it.unit)}</span>
+              </div>
+            </div>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (ctype === "putaway_done" && res.putaway) {
+    zone.innerHTML = `<div class="putaway-slip-card"><h3>✅ Nota XML Efetivada por Voz (+${res.putaway.total_units_added} unidades nas prateleiras)!</h3></div>`;
+    return;
+  }
+
+  zone.innerHTML = "";
+}
+
+async function loadVoiceHistory() {
+  const hist = await apiGet("/api/voice/history");
+  const wrap = document.getElementById("voiceHistoryWrap");
+  if (!wrap) return;
+  const logs = hist.logs || [];
+  wrap.innerHTML = logs.length
+    ? logs
+        .map(
+          (l) => `
+        <div class="shelf-mini-item" style="margin-bottom:6px">
+          <div>🎙️ <strong>"${esc(l.transcript)}"</strong> → <span class="muted-text">${esc(l.spoken_reply)}</span></div>
+          <span class="tag-cat">${esc(l.intent)}</span>
+        </div>`
+        )
+        .join("")
+    : `<p class="muted-text">Nenhum comando falado ainda nesta sessão. Clique no microfone azul ou em uma das sugestões acima!</p>`;
+}
+
+async function loadVoiceView() {
+  await loadVoiceHistory();
+}
+
+function toggleMicrophoneListening() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    showToast("Seu navegador não suporta captura nativa de voz (use Google Chrome ou Microsoft Edge, ou digite na barra acima).");
+    document.getElementById("voiceTranscriptInput")?.focus();
+    return;
+  }
+
+  const orb = document.getElementById("btnVoiceMicOrb");
+  const headline = document.getElementById("voiceListeningHeadline");
+
+  if (voiceState.isListening && voiceState.recognition) {
+    voiceState.recognition.stop();
+    return;
+  }
+
+  const rec = new SpeechRec();
+  rec.lang = "pt-BR";
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  voiceState.recognition = rec;
+
+  rec.onstart = () => {
+    voiceState.isListening = true;
+    orb.classList.add("listening");
+    headline.textContent = "🔴 Ouvindo em Português... Pode falar o comando para o Olist/Tiny!";
+  };
+
+  rec.onresult = (event) => {
+    let interim = "";
+    let finalTxt = "";
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const t = event.results[i][0].transcript;
+      if (event.results[i].isFinal) finalTxt += t;
+      else interim += t;
+    }
+    document.getElementById("voiceTranscriptInput").value = finalTxt || interim;
+    if (finalTxt) {
+      runVoiceCommandText(finalTxt);
+    }
+  };
+
+  rec.onerror = () => {
+    voiceState.isListening = false;
+    orb.classList.remove("listening");
+    headline.textContent = "Clique no Microfone e fale o que deseja executar";
+  };
+
+  rec.onend = () => {
+    voiceState.isListening = false;
+    orb.classList.remove("listening");
+    headline.textContent = "Clique no Microfone e fale o que deseja executar";
+  };
+
+  rec.start();
+}
+
+function switchToVoiceTabAndListen(startMic = false) {
+  const voiceTabBtn = document.querySelector('#mainModuleTabs .module-tab[data-view="voice"]');
+  if (voiceTabBtn) voiceTabBtn.click();
+  if (startMic) setTimeout(() => toggleMicrophoneListening(), 150);
+}
+
+function setupVoiceModuleListeners() {
+  document.getElementById("btnVoiceMicOrb")?.addEventListener("click", toggleMicrophoneListening);
+  document.getElementById("btnTopbarVoiceShortcut")?.addEventListener("click", () => switchToVoiceTabAndListen(true));
+
+  window.addEventListener("keydown", (e) => {
+    if (e.altKey && e.key.toLowerCase() === "v") {
+      e.preventDefault();
+      switchToVoiceTabAndListen(true);
+    }
+  });
+
+  document.getElementById("voiceManualForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    runVoiceCommandText(document.getElementById("voiceTranscriptInput").value);
+  });
+
+  document.querySelectorAll("#voicePresetChips .chip").forEach((chip) => {
+    chip.addEventListener("click", () => runVoiceCommandText(chip.dataset.cmd));
+  });
+}
+
 (async function init() {
   setupEventListeners();
   setupLayoutLab();
   setupWmsAndNfeModule();
   setupCommercialHubListeners();
+  setupVoiceModuleListeners();
   await Promise.all([loadStats(), loadBrands(), refreshOutboxPill()]);
 })();

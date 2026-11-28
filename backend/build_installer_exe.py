@@ -364,6 +364,7 @@ def build_single_exe() -> str:
             "services.py",
             "wms_nfe.py",
             "store_hub.py",
+            "voice_olist_agent.py",
             "server.py",
             "apply_initial_setup.py",
         ):

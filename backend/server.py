@@ -42,6 +42,7 @@ from store_hub import (
     trigger_remote_git_update,
     update_store_settings,
 )
+from voice_olist_agent import ensure_voice_schema, execute_voice_command
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "data", "autoencyclo.sqlite")
@@ -52,7 +53,7 @@ def get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    ensure_store_hub_schema(conn)
+    ensure_voice_schema(conn)
     return conn
 
 
@@ -735,6 +736,18 @@ class AutoEncycloHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if path == "/api/voice/history":
+                logs = [
+                    dict(r)
+                    for r in conn.execute("SELECT * FROM voice_command_logs ORDER BY id DESC LIMIT 20").fetchall()
+                ]
+                invs = [
+                    dict(r)
+                    for r in conn.execute("SELECT * FROM issued_invoices ORDER BY id DESC LIMIT 10").fetchall()
+                ]
+                self._send_json({"logs": logs, "recent_invoices": invs})
+                return
+
             self._send_json({"error": f"Endpoint não encontrado: {path}"}, status=404)
         finally:
             conn.close()
@@ -961,6 +974,11 @@ class AutoEncycloHandler(BaseHTTPRequestHandler):
 
             if path == "/api/hub/remote-update":
                 self._send_json(trigger_remote_git_update(BASE_DIR))
+                return
+
+            if path == "/api/voice/command":
+                res = execute_voice_command(conn, payload)
+                self._send_json(res)
                 return
 
             self._send_json({"error": f"Rota POST desconhecida: {path}"}, status=404)

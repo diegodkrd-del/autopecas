@@ -44,20 +44,18 @@
 
       <!-- AÇÕES B2B DO DISTRIBUIDOR -->
       <div class="topbar-actions">
+        <button class="btn btn-primary" id="btnTopbarVoiceShortcut" title="Atalho rápido de comando por voz (Alt+V)">
+          <span>🎙️ Comando de Voz</span>
+        </button>
         <button class="btn btn-outline" id="btnOpenImportModal">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
             <polyline points="17 8 12 3 7 8"/>
             <line x1="12" y1="3" x2="12" y2="15"/>
           </svg>
-          <span>Importar Peças / TecDoc</span>
+          <span>Importar Peças</span>
         </button>
-        <button class="btn btn-primary" id="btnOpenSyncModal">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="23 4 23 10 17 10"/>
-            <polyline points="1 20 1 14 7 14"/>
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-          </svg>
+        <button class="btn btn-outline" id="btnOpenSyncModal">
           <span>Atualização Anual</span>
         </button>
       </div>
@@ -68,6 +66,9 @@
         <div class="module-tabs" id="mainModuleTabs">
           <button class="module-tab active" data-view="catalog">
             <span>🔍 Enciclopédia (52.441)</span>
+          </button>
+          <button class="module-tab" data-view="voice">
+            <span>🎙️ Voz Olist / Tiny</span>
           </button>
           <button class="module-tab" data-view="pos">
             <span>🛒 PDV Balcão <strong id="posCartCountBadge"></strong></span>
@@ -559,6 +560,76 @@
           </p>
           <div id="ecomStorefrontGrid" class="list-stack" style="max-height:540px;overflow-y:auto"></div>
         </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- MÓDULO OPERACIONAL ETAPA 1: CENTRAL DE COMANDO POR VOZ OLIST / TINY    -->
+    <!-- ====================================================================== -->
+    <section id="viewVoiceSection" class="hidden">
+      <div class="voice-hero-sandbox">
+        <div class="voice-hero-left">
+          <button type="button" class="voice-mic-orb" id="btnVoiceMicOrb" title="Clique para falar (ou pressione Alt+V)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+              <line x1="8" y1="23" x2="16" y2="23"/>
+            </svg>
+          </button>
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="step-pill step-pill-blue">ASSISTENTE OPERACIONAL DE VOZ • OLIST / TINY ERP</span>
+              <span class="tag-cat" id="voiceModeBadge">Modo: Gêmeo Local + Pronto p/ Token Olist</span>
+            </div>
+            <h2 class="workspace-title" id="voiceListeningHeadline">Clique no Microfone e fale o que deseja executar</h2>
+            <p class="muted-text">
+              Emita notas fiscais, busque notas para imprimir a DANFE, lance XMLs de compra, consulte prateleiras ou gere relatórios financeiros completos por voz.
+            </p>
+          </div>
+        </div>
+        <div class="voice-hero-right">
+          <label class="checkbox-line" style="margin:0">
+            <input type="checkbox" id="chkVoiceSpeakBack" checked />
+            <span>🔊 Responder em Voz Alta</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- BARRA DE TRANSCRIÇÃO AO VIVO / ENVIO MANUAL -->
+      <form id="voiceManualForm" class="voice-command-bar">
+        <input
+          type="text"
+          id="voiceTranscriptInput"
+          placeholder="Sua fala aparecerá aqui (ou digite qualquer comando p/ testar sem microfone e aperte Enter)..."
+          autocomplete="off"
+        />
+        <button type="submit" class="btn btn-primary">Executar Comando →</button>
+      </form>
+
+      <!-- PÍLULAS DE COMANDOS RÁPIDOS DE EXEMPLO (1 CLIQUE OU VOZ) -->
+      <div class="voice-chips-section">
+        <span class="mech-spec-label">Experimente falar ou clicar em um comando:</span>
+        <div class="voice-preset-chips" id="voicePresetChips">
+          <button type="button" class="chip" data-cmd="Buscar todas as notas fiscais">🧾 "Buscar todas as notas fiscais"</button>
+          <button type="button" class="chip" data-cmd="Emitir nota fiscal para Oficina Irmãos Silva">⚡ "Emitir nota fiscal para Oficina Irmãos Silva"</button>
+          <button type="button" class="chip" data-cmd="Imprimir nota fiscal 1041">🖨️ "Imprimir nota fiscal 1041"</button>
+          <button type="button" class="chip" data-cmd="Emitir relatório de faturamento e lucro">📊 "Emitir relatório de faturamento e lucro"</button>
+          <button type="button" class="chip" data-cmd="Emitir relatório de estoque mínimo">🚨 "Relatório de estoque mínimo"</button>
+          <button type="button" class="chip" data-cmd="Emitir relatório de contas a pagar">📅 "Contas a pagar e boletos"</button>
+          <button type="button" class="chip" data-cmd="Cadastrar novas notas XML no estoque">📄 "Cadastrar novas notas XML"</button>
+          <button type="button" class="chip" data-cmd="Qual o estoque e prateleira do OC504">📍 "Qual o estoque do OC504?"</button>
+        </div>
+      </div>
+
+      <!-- RESPOSTA FALADA & ÁREA DE EXECUÇÃO / DOCUMENTO IMPRIMÍVEL A4 -->
+      <div id="voiceReplyBanner" class="voice-reply-banner hidden"></div>
+      <div id="printableDocumentZone"></div>
+
+      <!-- HISTÓRICO DE AUDITORIA DE COMANDOS DE VOZ -->
+      <div class="subcategories-sandbox" style="margin-top:18px">
+        <h3 style="margin-bottom:10px">🎙️ Histórico Recente de Comandos Operacionais</h3>
+        <div id="voiceHistoryWrap"></div>
       </div>
     </section>
   </main>
