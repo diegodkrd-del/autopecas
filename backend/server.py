@@ -25,6 +25,13 @@ from services import (
     inherit_parts_between_versions,
     run_annual_vehicle_sync,
 )
+from wms_nfe import (
+    SAMPLE_SUPPLIER_NFE_XML,
+    confirm_nfe_putaway_and_stock,
+    ensure_wms_schema,
+    get_staged_nfe_detail,
+    parse_and_stage_nfe_xml,
+)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "data", "autoencyclo.sqlite")
@@ -35,6 +42,7 @@ def get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    ensure_wms_schema(conn)
     return conn
 
 
@@ -285,17 +293,19 @@ class AutoEncycloHandler(BaseHTTPRequestHandler):
                 systems = [dict(r) for r in conn.execute("SELECT * FROM part_systems ORDER BY display_order ASC").fetchall()]
                 subcats = [dict(r) for r in conn.execute("SELECT * FROM part_subcategories ORDER BY system_id, display_order ASC").fetchall()]
 
-                # Buscar peças aplicadas neste veículo específico
+                # Buscar peças aplicadas neste veículo específico (incluindo endereço da prateleira WMS!)
                 app_rows = conn.execute(
                     """
                     SELECT
                         pa.id AS application_id, pa.position, pa.application_notes, pa.verified, pa.source AS app_source,
                         p.id AS part_id, p.subcategory_id, p.distributor_sku, p.name,
                         p.manufacturer_brand, p.manufacturer_code, p.oem_code, p.unit,
-                        p.specs_json, p.wholesale_price_brl, p.stock_qty,
-                        p.tecdoc_article_id, p.fraga_part_id
+                        p.specs_json, p.wholesale_price_brl, p.cost_price_brl, p.stock_qty,
+                        p.tecdoc_article_id, p.fraga_part_id,
+                        sl.code AS shelf_code, sl.aisle_label AS shelf_aisle_label
                     FROM part_applications pa
                     JOIN parts p ON p.id = pa.part_id
+                    LEFT JOIN shelf_locations sl ON sl.id = p.shelf_location_id
                     WHERE pa.vehicle_version_id = ?
                     ORDER BY p.manufacturer_brand ASC, p.name ASC
                     """,
@@ -565,6 +575,88 @@ class AutoEncycloHandler(BaseHTTPRequestHandler):
                 self._send_json(rows)
                 return
 
+            # ----------------------------------------------------------------
+            # ROTAS FASE A: WMS DE PRATELEIRAS & ENTRADA DE NF-e (XML SEFAZ)
+            # ----------------------------------------------------------------
+            if path == "/api/wms/shelves":
+                shelves = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT
+                            sl.*,
+                            COUNT(p.id) AS skus_count,
+                            COALESCE(SUM(p.stock_qty), 0) AS total_units,
+                            ROUND(COALESCE(SUM(p.stock_qty * COALESCE(p.cost_price_brl, p.wholesale_price_brl * 0.62, 0)), 0), 2) AS stock_cost_value,
+                            ROUND(COALESCE(SUM(p.stock_qty * COALESCE(p.wholesale_price_brl, 0)), 0), 2) AS stock_sale_value
+                        FROM shelf_locations sl
+                        LEFT JOIN parts p ON p.shelf_location_id = sl.id
+                        WHERE sl.active = 1
+                        GROUP BY sl.id
+                        ORDER BY sl.aisle ASC, sl.rack ASC, sl.level ASC, sl.bin_box ASC
+                        """
+                    ).fetchall()
+                ]
+                parts_on_shelves = {}
+                for pr in conn.execute(
+                    """
+                    SELECT p.id, p.shelf_location_id, p.distributor_sku, p.name, p.manufacturer_brand,
+                           p.manufacturer_code, p.oem_code, p.ean_gtin, p.stock_qty, p.min_stock,
+                           p.cost_price_brl, p.wholesale_price_brl, p.unit
+                    FROM parts p
+                    WHERE p.shelf_location_id IS NOT NULL
+                    ORDER BY p.stock_qty ASC, p.name ASC
+                    """
+                ):
+                    parts_on_shelves.setdefault(pr["shelf_location_id"], []).append(dict(pr))
+
+                for sh in shelves:
+                    sh["items"] = parts_on_shelves.get(sh["id"], [])
+                    sh["low_stock_count"] = sum(1 for x in sh["items"] if x["stock_qty"] <= (x["min_stock"] or 5))
+
+                outbox_pending = conn.execute("SELECT COUNT(*) FROM sync_outbox_queue WHERE status = 'PENDING'").fetchone()[0]
+                self._send_json({"shelves": shelves, "outbox_pending": outbox_pending})
+                return
+
+            if path == "/api/wms/nfe/sample.xml":
+                xml_b = SAMPLE_SUPPLIER_NFE_XML.encode("utf-8")
+                self._send_bytes(
+                    xml_b,
+                    "application/xml; charset=utf-8",
+                    extra_headers={"Content-Disposition": 'attachment; filename="nfe_fornecedor_exemplo_sefaz.xml"'},
+                )
+                return
+
+            if path == "/api/wms/nfe":
+                nfes = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT n.*,
+                               (SELECT COUNT(*) FROM nfe_import_items ni WHERE ni.nfe_id = n.id) AS items_count,
+                               (SELECT COALESCE(SUM(qty_to_stock), 0) FROM nfe_import_items ni WHERE ni.nfe_id = n.id) AS total_units
+                        FROM nfe_imports n
+                        ORDER BY n.id DESC
+                        LIMIT 30
+                        """
+                    ).fetchall()
+                ]
+                for n in nfes:
+                    n["installments"] = json.loads(n.pop("installments_json") or "[]")
+                outbox_summary = [
+                    dict(r)
+                    for r in conn.execute(
+                        "SELECT target_system, status, COUNT(*) AS cnt FROM sync_outbox_queue GROUP BY target_system, status"
+                    ).fetchall()
+                ]
+                self._send_json({"nfes": nfes, "outbox_summary": outbox_summary})
+                return
+
+            m_nfe_det = re.match(r"^/api/wms/nfe/(\d+)$", path)
+            if m_nfe_det:
+                self._send_json(get_staged_nfe_detail(conn, int(m_nfe_det.group(1))))
+                return
+
             self._send_json({"error": f"Endpoint não encontrado: {path}"}, status=404)
         finally:
             conn.close()
@@ -697,6 +789,79 @@ class AutoEncycloHandler(BaseHTTPRequestHandler):
                 brand_id = int(payload["brand_id"]) if payload.get("brand_id") else None
                 token = (payload.get("api_token") or "").strip()
                 res = run_annual_vehicle_sync(conn, brand_id=brand_id, api_token=token)
+                self._send_json(res)
+                return
+
+            # ----------------------------------------------------------------
+            # ROTAS POST FASE A: CADASTRO DE PRATELEIRAS & ENTRADA DE NF-e XML
+            # ----------------------------------------------------------------
+            if path == "/api/wms/shelves":
+                aisle = (payload.get("aisle") or "A").strip().upper()
+                aisle_label = (payload.get("aisle_label") or f"Corredor {aisle}").strip()
+                zone_type = (payload.get("zone_type") or "STANDARD").strip().upper()
+                notes = (payload.get("notes") or "").strip()
+                cur = conn.cursor()
+
+                created = 0
+                if payload.get("batch_mode"):
+                    racks_cnt = max(1, min(20, int(payload.get("racks_count") or 2)))
+                    levels_cnt = max(1, min(6, int(payload.get("levels_count") or 3)))
+                    bins_cnt = max(1, min(10, int(payload.get("bins_count") or 2)))
+                    for r_i in range(1, racks_cnt + 1):
+                        for l_i in range(1, levels_cnt + 1):
+                            for b_i in range(1, bins_cnt + 1):
+                                rack_s = f"{r_i:02d}"
+                                level_s = f"N{l_i}"
+                                bin_s = f"B{b_i:02d}"
+                                code = f"{aisle}-{rack_s}-{level_s}-{bin_s}"
+                                zt = "HEAVY_FLOOR" if l_i == 1 else zone_type
+                                cur.execute(
+                                    """
+                                    INSERT OR IGNORE INTO shelf_locations (code, aisle, aisle_label, rack, level, bin_box, zone_type, notes)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                    """,
+                                    (code, aisle, aisle_label, rack_s, level_s, bin_s, zt, notes),
+                                )
+                                created += cur.rowcount if cur.rowcount > 0 else 0
+                else:
+                    rack_s = (payload.get("rack") or "01").strip().zfill(2)
+                    level_s = (payload.get("level") or "N2").strip().upper()
+                    bin_s = (payload.get("bin_box") or "B01").strip().upper()
+                    code = f"{aisle}-{rack_s}-{level_s}-{bin_s}"
+                    cur.execute(
+                        """
+                        INSERT OR IGNORE INTO shelf_locations (code, aisle, aisle_label, rack, level, bin_box, zone_type, notes)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (code, aisle, aisle_label, rack_s, level_s, bin_s, zone_type, notes),
+                    )
+                    created = cur.rowcount if cur.rowcount > 0 else 0
+
+                conn.commit()
+                self._send_json({"ok": True, "shelves_created": created})
+                return
+
+            if path == "/api/wms/nfe/parse":
+                if payload.get("use_sample"):
+                    xml_bytes = SAMPLE_SUPPLIER_NFE_XML.encode("utf-8")
+                elif payload.get("xml_base64"):
+                    xml_bytes = base64.b64decode(payload["xml_base64"])
+                elif payload.get("xml_text"):
+                    xml_bytes = payload["xml_text"].encode("utf-8")
+                else:
+                    self._send_json({"error": "Envie um arquivo XML SEFAZ válido."}, status=400)
+                    return
+
+                staged = parse_and_stage_nfe_xml(conn, xml_bytes)
+                self._send_json(staged)
+                return
+
+            m_confirm = re.match(r"^/api/wms/nfe/(\d+)/confirm$", path)
+            if m_confirm:
+                nfe_id = int(m_confirm.group(1))
+                overrides = payload.get("items") or []
+                res = confirm_nfe_putaway_and_stock(conn, nfe_id, overrides)
+                rebuild_fts_index(conn)
                 self._send_json(res)
                 return
 

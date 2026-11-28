@@ -31,13 +31,18 @@ def build_static_site() -> None:
     with open(os.path.join(DOCS_DIR, ".nojekyll"), "w", encoding="utf-8") as f:
         f.write("")
 
-    # Copiar template CSV para download direto no modo estático
+    # Copiar template CSV e XML exemplo SEFAZ para download/teste no modo estático
     from services import SAMPLE_CSV_TEMPLATE
+    from wms_nfe import SAMPLE_SUPPLIER_NFE_XML, ensure_wms_schema
+
     with open(os.path.join(DATA_OUT_DIR, "template.csv"), "wb") as f:
         f.write(("\ufeff" + SAMPLE_CSV_TEMPLATE).encode("utf-8"))
+    with open(os.path.join(DATA_OUT_DIR, "sample_nfe.xml"), "wb") as f:
+        f.write(SAMPLE_SUPPLIER_NFE_XML.encode("utf-8"))
 
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+    ensure_wms_schema(conn)
 
     # 2. Gerar stats.json
     brands_cnt = conn.execute("SELECT COUNT(*) FROM brands").fetchone()[0]
@@ -101,16 +106,19 @@ def build_static_site() -> None:
     with open(os.path.join(DATA_OUT_DIR, "brands.json"), "w", encoding="utf-8") as f:
         json.dump(brands_rows, f, ensure_ascii=False, separators=(",", ":"))
 
-    # 4. Gerar taxonomy.json (10 sistemas + 89 subcategorias + peças mestras + cross-refs + intercambialidade resumida)
+    # 4. Gerar taxonomy.json (10 sistemas + 89 subcategorias + prateleiras WMS + peças mestras + cross-refs)
     systems = [dict(r) for r in conn.execute("SELECT * FROM part_systems ORDER BY display_order ASC").fetchall()]
     subcats = [dict(r) for r in conn.execute("SELECT * FROM part_subcategories ORDER BY system_id, display_order ASC").fetchall()]
+    shelves = [dict(r) for r in conn.execute("SELECT * FROM shelf_locations WHERE active = 1 ORDER BY aisle, rack, level, bin_box").fetchall()]
     parts_list = []
     for p in conn.execute(
         """
-        SELECT p.*, sc.name AS subcategory_name, sc.code AS subcategory_code, sy.name AS system_name
+        SELECT p.*, sc.name AS subcategory_name, sc.code AS subcategory_code, sy.name AS system_name,
+               sl.code AS shelf_code, sl.aisle_label AS shelf_aisle_label
         FROM parts p
         JOIN part_subcategories sc ON sc.id = p.subcategory_id
         JOIN part_systems sy ON sy.id = sc.system_id
+        LEFT JOIN shelf_locations sl ON sl.id = p.shelf_location_id
         ORDER BY p.id ASC
         """
     ).fetchall():
@@ -151,7 +159,7 @@ def build_static_site() -> None:
 
     with open(os.path.join(DATA_OUT_DIR, "taxonomy.json"), "w", encoding="utf-8") as f:
         json.dump(
-            {"systems": systems, "subcategories": subcats, "parts": parts_list},
+            {"systems": systems, "subcategories": subcats, "shelves": shelves, "parts": parts_list},
             f,
             ensure_ascii=False,
             separators=(",", ":"),

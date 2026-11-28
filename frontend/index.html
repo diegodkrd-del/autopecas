@@ -62,9 +62,30 @@
         </button>
       </div>
     </div>
+    <!-- BARRA DE MÓDULOS DA LOJA DE AUTOPEÇAS -->
+    <nav class="module-nav-strip">
+      <div class="module-nav-inner">
+        <div class="module-tabs" id="mainModuleTabs">
+          <button class="module-tab active" data-view="catalog">
+            <span>🔍 Enciclopédia & Balcão (52.441 Veículos)</span>
+          </button>
+          <button class="module-tab" data-view="nfe">
+            <span>📄 Entrada de Nota Fiscal (XML) & Guarda</span>
+          </button>
+          <button class="module-tab" data-view="wms">
+            <span>🗄️ Mapa de Prateleiras (WMS) & Estoque</span>
+          </button>
+        </div>
+        <div class="offline-status-pill" id="offlineOutboxBadge" title="Funciona 100% sem internet e sincroniza automaticamente quando online">
+          <span class="status-dot-green"></span>
+          <span id="offlineOutboxText">Modo Local Offline-First Ativo</span>
+        </div>
+      </div>
+    </nav>
   </header>
 
   <main class="main-container">
+    <div id="viewCatalogSection">
     <!-- BARRA COMPACTA DE ETAPAS (BREADCRUMB INTERATIVO) -->
     <section class="stepper-strip">
       <div class="stepper-crumbs">
@@ -236,7 +257,149 @@
         <div class="subcategories-list" id="subcategoriesList"></div>
       </div>
     </section>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- MÓDULO FASE A.1: ENTRADA DE NOTA FISCAL (.XML FORNECEDOR) & ROMANEIO   -->
+    <!-- ====================================================================== -->
+    <section id="viewNfeSection" class="hidden">
+      <div class="wms-top-banner">
+        <div>
+          <span class="step-pill step-pill-blue">FASE A • RECEBIMENTO INTELIGENTE SEFAZ (100% OFFLINE)</span>
+          <h2 class="workspace-title">Leitura de XML de Fornecedores & Endereçamento nas Prateleiras</h2>
+          <p class="muted-text">
+            Importa o arquivo <code>.xml</code> emitido pelo fornecedor, calcula o <strong>Custo Efetivo Real</strong> (Produto + ICMS-ST + IPI + Frete), extrai duplicatas/boletos para o financeiro/contabilidade e sugere automaticamente a <strong>Prateleira Ideal</strong> por giro e peso.
+          </p>
+        </div>
+        <div class="wms-banner-actions">
+          <button class="btn btn-outline" id="btnLoadSampleNfeXml">
+            ⚡ Testar com NF-e SEFAZ Realista (5 Peças)
+          </button>
+          <label class="btn btn-primary" style="cursor:pointer">
+            📂 Selecionar Arquivo .XML da Nota
+            <input type="file" id="nfeXmlFileInput" accept=".xml" style="display:none" />
+          </label>
+        </div>
+      </div>
+
+      <!-- ÁREA DE CONFERÊNCIA DA NF-e CARREGADA -->
+      <div id="nfeStagingArea" class="hidden"></div>
+
+      <!-- ROMANEIO DE GUARDA IMPRESSO / ORDENADO POR CORREDOR -->
+      <div id="nfePutawaySlipArea" class="hidden"></div>
+
+      <!-- HISTÓRICO DE NOTAS FISCAIS DE ENTRADA -->
+      <div class="subcategories-sandbox" style="margin-top:18px">
+        <div class="subcat-sandbox-header">
+          <div>
+            <span class="step-pill">HISTÓRICO DE RECEBIMENTO & FILA DE SINCRONIZAÇÃO</span>
+            <h3>Notas Fiscais de Entrada Processadas</h3>
+          </div>
+          <div id="nfeOutboxPills" class="part-codes-grid"></div>
+        </div>
+        <div id="nfeHistoryTableWrap"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- MÓDULO FASE A.2: MAPA FÍSICO DE PRATELEIRAS (WMS FÁCIL ACESSO)         -->
+    <!-- ====================================================================== -->
+    <section id="viewWmsSection" class="hidden">
+      <div class="wms-top-banner">
+        <div>
+          <span class="step-pill step-pill-blue">FASE A • WMS FÁCIL ACESSO NO BALCÃO</span>
+          <h2 class="workspace-title">Mapa de Corredores, Estantes, Níveis e Gavetas</h2>
+          <p class="muted-text">
+            Organização física ergonômica da loja: <strong>Nível N1</strong> (Chão/Pesados: baterias, discos), <strong>Nível N2</strong> (Altura dos Olhos: filtros, pastilhas campeãs), <strong>Gaveteiro G</strong> (Sensores, velas e miudezas).
+          </p>
+        </div>
+        <div class="wms-banner-actions">
+          <input type="text" id="wmsSearchInput" class="subcat-search-input" placeholder="Buscar peça, código, OEM ou endereço (ex: A-01, OC504, Bateria)..." />
+          <button class="btn btn-primary" id="btnOpenNewShelfModal">+ Cadastrar Prateleira / Corredor</button>
+        </div>
+      </div>
+
+      <div class="wms-kpi-strip" id="wmsKpiStrip"></div>
+      <div class="wms-aisle-filters" id="wmsAisleFilters"></div>
+      <div class="wms-shelves-grid" id="wmsShelvesGrid"></div>
+    </section>
   </main>
+
+  <!-- MODAL 5: CADASTRAR PRATELEIRA OU GERAR CORREDOR EM LOTE -->
+  <div class="modal-backdrop hidden" id="newShelfModalBackdrop">
+    <div class="modal-card">
+      <header class="modal-header">
+        <div>
+          <span class="step-pill">ENDEREÇAMENTO FÍSICO DA LOJA</span>
+          <h3>Cadastrar Prateleira ou Gerar Corredor em Lote</h3>
+        </div>
+        <button class="btn-icon-close" data-close-modal="newShelfModalBackdrop">✕</button>
+      </header>
+      <form id="newShelfForm" class="modal-body form-grid">
+        <div class="form-row-2">
+          <div class="form-field">
+            <label>Letra/Código do Corredor ou Setor *</label>
+            <input type="text" id="shelfAisle" required value="D" maxlength="4" placeholder="Ex: A, B, C, G, P" />
+          </div>
+          <div class="form-field">
+            <label>Nome Identificador do Setor *</label>
+            <input type="text" id="shelfAisleLabel" required value="Corredor D • Elétrica & Iluminação" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label>Perfil Ergonômico de Guarda</label>
+          <select id="shelfZoneType">
+            <option value="FAST_MOVING">Giro Rápido / Frente de Balcão (Acesso Imediato)</option>
+            <option value="STANDARD" selected>Estante Padrão (Médio Porte)</option>
+            <option value="HEAVY_FLOOR">Base Reforçada / Pallet Chão (Pesados & Baterias)</option>
+            <option value="SMALL_DRAWER">Gaveteiro / Bin Fino (Sensores, Velas & Miudezas)</option>
+          </select>
+        </div>
+        <div class="form-range-box">
+          <label class="checkbox-line">
+            <input type="checkbox" id="shelfBatchMode" checked />
+            <span><strong>Gerar Corredor Inteiro Automaticamente</strong> (cria todas as subdivisões de uma vez):</span>
+          </label>
+          <div id="shelfBatchInputs" class="form-row-3">
+            <div class="form-field">
+              <label>Qtd. Estantes</label>
+              <input type="number" id="shelfBatchRacks" min="1" max="20" value="2" />
+            </div>
+            <div class="form-field">
+              <label>Níveis Altura (N1..N)</label>
+              <input type="number" id="shelfBatchLevels" min="1" max="6" value="3" />
+            </div>
+            <div class="form-field">
+              <label>Boxes por Nível</label>
+              <input type="number" id="shelfBatchBins" min="1" max="10" value="2" />
+            </div>
+          </div>
+          <div id="shelfSingleInputs" class="form-row-3 hidden">
+            <div class="form-field">
+              <label>Estante</label>
+              <input type="text" id="shelfSingleRack" value="01" />
+            </div>
+            <div class="form-field">
+              <label>Nível</label>
+              <input type="text" id="shelfSingleLevel" value="N2" />
+            </div>
+            <div class="form-field">
+              <label>Box / Gaveta</label>
+              <input type="text" id="shelfSingleBin" value="B01" />
+            </div>
+          </div>
+        </div>
+        <div class="form-field">
+          <label>Observação / Tipos de Peças Recomendadas</label>
+          <input type="text" id="shelfNotes" placeholder="Ex: Faróis, lanternas, lâmpadas H4/H7 e alternadores" />
+        </div>
+        <footer class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="newShelfModalBackdrop">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar Endereços no Estoque</button>
+        </footer>
+      </form>
+    </div>
+  </div>
 
   <!-- GAVETA LATERAL (SLIDE-OVER): INTERCAMBIALIDADE ("SERVE TAMBÉM EM") & CROSS-REFERENCE -->
   <div class="drawer-backdrop hidden" id="partDrawerBackdrop">

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe>
+    <infNFe Id="NFe35261144990112000188550010000948211849201934" versao="4.00">
+      <ide>
+        <cUF>35</cUF>
+        <natOp>VENDA DE MERCADORIA SUJEITA A ST</natOp>
+        <mod>55</mod>
+        <serie>1</serie>
+        <nNF>94821</nNF>
+        <dhEmi>2026-11-28T08:15:00-03:00</dhEmi>
+      </ide>
+      <emit>
+        <CNPJ>44990112000188</CNPJ>
+        <xNome>PELLEGRINO &amp; NACIONAL DISTRIBUIDORA DE AUTOPECAS LTDA</xNome>
+        <xFant>NACIONAL AUTOPECAS ATACADO</xFant>
+        <enderEmit>
+          <xMun>SAO PAULO</xMun>
+          <UF>SP</UF>
+        </enderEmit>
+      </emit>
+      <det nItem="1">
+        <prod>
+          <cProd>OC504</cProd>
+          <cEAN>7892415460504</cEAN>
+          <xProd>FILTRO DE OLEO MOTOR FIAT FIRE / FIREFLY MAHLE OC504</xProd>
+          <NCM>84212300</NCM>
+          <CFOP>5405</CFOP>
+          <uCom>UN</uCom>
+          <qCom>24.0000</qCom>
+          <vUnCom>14.2000</vUnCom>
+          <vProd>340.80</vProd>
+          <vFrete>8.00</vFrete>
+        </prod>
+        <imposto>
+          <ICMS><ICMS10><vICMSST>28.40</vICMSST></ICMS10></ICMS>
+          <IPI><IPITrib><vIPI>11.20</vIPI></IPITrib></IPI>
+        </imposto>
+      </det>
+      <det nItem="2">
+        <prod>
+          <cProd>0986BB0895</cProd>
+          <cEAN>4047024891203</cEAN>
+          <xProd>JOGO PASTILHA FREIO DIANTEIRA VW GOL G5 G6 FOX BOSCH</xProd>
+          <NCM>87083019</NCM>
+          <CFOP>5405</CFOP>
+          <uCom>JOGO</uCom>
+          <qCom>10.0000</qCom>
+          <vUnCom>54.5000</vUnCom>
+          <vProd>545.00</vProd>
+          <vFrete>12.00</vFrete>
+        </prod>
+        <imposto>
+          <ICMS><ICMS10><vICMSST>44.00</vICMSST></ICMS10></ICMS>
+          <IPI><IPITrib><vIPI>18.00</vIPI></IPITrib></IPI>
+        </imposto>
+      </det>
+      <det nItem="3">
+        <prod>
+          <cProd>BD5602</cProd>
+          <cEAN>7893233056028</cEAN>
+          <xProd>PAR DISCO DE FREIO VENTILADO 256MM VW GOL SAVEIRO FREMAX</xProd>
+          <NCM>87083090</NCM>
+          <CFOP>5405</CFOP>
+          <uCom>PAR</uCom>
+          <qCom>6.0000</qCom>
+          <vUnCom>145.0000</vUnCom>
+          <vProd>870.00</vProd>
+          <vFrete>25.00</vFrete>
+        </prod>
+        <imposto>
+          <ICMS><ICMS10><vICMSST>72.00</vICMSST></ICMS10></ICMS>
+          <IPI><IPITrib><vIPI>26.10</vIPI></IPITrib></IPI>
+        </imposto>
+      </det>
+      <det nItem="4">
+        <prod>
+          <cProd>0261210147</cProd>
+          <cEAN>4047023049124</cEAN>
+          <xProd>SENSOR ROTACAO MOTOR VW EA111 GOL FOX VOYAGE BOSCH</xProd>
+          <NCM>90328982</NCM>
+          <CFOP>5405</CFOP>
+          <uCom>UN</uCom>
+          <qCom>8.0000</qCom>
+          <vUnCom>68.0000</vUnCom>
+          <vProd>544.00</vProd>
+          <vFrete>5.00</vFrete>
+        </prod>
+        <imposto>
+          <ICMS><ICMS10><vICMSST>39.20</vICMSST></ICMS10></ICMS>
+          <IPI><IPITrib><vIPI>16.00</vIPI></IPITrib></IPI>
+        </imposto>
+      </det>
+      <det nItem="5">
+        <prod>
+          <cProd>M60GD</cProd>
+          <cEAN>7897109100604</cEAN>
+          <xProd>BATERIA AUTOMOTIVA MOURA 60AH SELADA M60GD</xProd>
+          <NCM>85071090</NCM>
+          <CFOP>5405</CFOP>
+          <uCom>UN</uCom>
+          <qCom>5.0000</qCom>
+          <vUnCom>285.0000</vUnCom>
+          <vProd>1425.00</vProd>
+          <vFrete>30.00</vFrete>
+        </prod>
+        <imposto>
+          <ICMS><ICMS10><vICMSST>115.00</vICMSST></ICMS10></ICMS>
+          <IPI><IPITrib><vIPI>42.75</vIPI></IPITrib></IPI>
+        </imposto>
+      </det>
+      <total>
+        <ICMSTot>
+          <vProd>3724.80</vProd>
+          <vFrete>80.00</vFrete>
+          <vDesc>0.00</vDesc>
+          <vST>298.60</vST>
+          <vIPI>114.05</vIPI>
+          <vNF>4217.45</vNF>
+        </ICMSTot>
+      </total>
+      <cobr>
+        <dup>
+          <nDup>001</nDup>
+          <dVenc>2026-12-28</dVenc>
+          <vDup>2108.73</vDup>
+        </dup>
+        <dup>
+          <nDup>002</nDup>
+          <dVenc>2027-01-28</dVenc>
+          <vDup>2108.72</vDup>
+        </dup>
+      </cobr>
+    </infNFe>
+  </NFe>
+</nfeProc>

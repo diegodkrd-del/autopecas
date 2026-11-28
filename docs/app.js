@@ -76,9 +76,17 @@ const staticStore = {
 
 function getOverlay() {
   try {
-    return JSON.parse(localStorage.getItem("autopecas_b2b_overlay_v1") || '{"parts":[],"apps":[]}');
+    const raw = JSON.parse(localStorage.getItem("autopecas_b2b_overlay_v1") || "{}");
+    return {
+      parts: raw.parts || [],
+      apps: raw.apps || [],
+      shelves: raw.shelves || [],
+      nfes: raw.nfes || [],
+      stockAdjusts: raw.stockAdjusts || {},
+      partShelves: raw.partShelves || {},
+    };
   } catch {
-    return { parts: [], apps: [] };
+    return { parts: [], apps: [], shelves: [], nfes: [], stockAdjusts: {}, partShelves: {} };
   }
 }
 
@@ -344,7 +352,143 @@ async function staticGet(url) {
   if (pathname === "/api/sync/logs") {
     return staticStore.stats.last_sync ? [{ ...staticStore.stats.last_sync, started_at: staticStore.stats.last_sync.finished_at }] : [];
   }
+
+  if (pathname === "/api/wms/shelves") {
+    const baseShelves = [...(staticStore.taxonomy.shelves || []), ...ov.shelves];
+    const enriched = baseShelves.map((sh) => {
+      const items = allParts
+        .map((p) => ({
+          ...p,
+          stock_qty: p.stock_qty + Number(ov.stockAdjusts[p.id] || 0),
+          shelf_location_id: ov.partShelves[p.id] || p.shelf_location_id,
+        }))
+        .filter((p) => p.shelf_location_id === sh.id);
+      const totalUnits = items.reduce((a, x) => a + (x.stock_qty || 0), 0);
+      const costVal = items.reduce((a, x) => a + (x.stock_qty || 0) * (x.cost_price_brl || (x.wholesale_price_brl || 0) * 0.62), 0);
+      const saleVal = items.reduce((a, x) => a + (x.stock_qty || 0) * (x.wholesale_price_brl || 0), 0);
+      return {
+        ...sh,
+        items,
+        skus_count: items.length,
+        total_units: totalUnits,
+        stock_cost_value: Math.round(costVal * 100) / 100,
+        stock_sale_value: Math.round(saleVal * 100) / 100,
+        low_stock_count: items.filter((x) => x.stock_qty <= (x.min_stock || 5)).length,
+      };
+    });
+    return { shelves: enriched, outbox_pending: ov.nfes.filter((n) => n.status === "STOCKED").length * 4 };
+  }
+
+  if (pathname === "/api/wms/nfe") {
+    const stockedCnt = ov.nfes.filter((n) => n.status === "STOCKED").length;
+    return {
+      nfes: [...ov.nfes].reverse(),
+      outbox_summary: stockedCnt
+        ? [
+            { target_system: "OLIST_ERP", status: "PENDING", cnt: stockedCnt },
+            { target_system: "GOOGLE_SHEETS_STOCK", status: "PENDING", cnt: stockedCnt },
+            { target_system: "GOOGLE_SHEETS_ACCOUNTING", status: "PENDING", cnt: stockedCnt },
+          ]
+        : [],
+    };
+  }
   return {};
+}
+
+function parseNfeXmlInBrowser(xmlText, allShelves, allParts, subcats) {
+  const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+  const txt = (parent, tag) => {
+    if (!parent) return "";
+    const el = parent.getElementsByTagName(tag)[0];
+    return el && el.textContent ? el.textContent.trim() : "";
+  };
+  const inf = doc.getElementsByTagName("infNFe")[0];
+  if (!inf) throw new Error("XML SEFAZ inválido: tag <infNFe> não localizada.");
+  const key = (inf.getAttribute("Id") || "").replace(/\D/g, "").slice(0, 44) || `NFE-${Date.now()}`;
+  const ide = doc.getElementsByTagName("ide")[0];
+  const emit = doc.getElementsByTagName("emit")[0];
+  const tot = doc.getElementsByTagName("ICMSTot")[0];
+
+  const installments = Array.from(doc.getElementsByTagName("dup")).map((d) => ({
+    number: txt(d, "nDup"),
+    due_date: txt(d, "dVenc"),
+    amount: parseFloat(txt(d, "vDup") || "0"),
+  }));
+
+  const items = Array.from(doc.getElementsByTagName("det")).map((det, idx) => {
+    const prod = det.getElementsByTagName("prod")[0];
+    const cProd = txt(prod, "cProd");
+    const cEAN = txt(prod, "cEAN") === "SEM GTIN" ? "" : txt(prod, "cEAN");
+    const xProd = txt(prod, "xProd");
+    const qCom = parseFloat(txt(prod, "qCom") || "1");
+    const vUn = parseFloat(txt(prod, "vUnCom") || "0");
+    const vProd = parseFloat(txt(prod, "vProd") || "0");
+    const vFrete = parseFloat(txt(prod, "vFrete") || "0");
+    const vST = parseFloat(txt(det, "vICMSST") || "0");
+    const vIPI = parseFloat(txt(det, "vIPI") || "0");
+    const effCost = Math.round(((vProd + vST + vIPI + vFrete) / Math.max(1, qCom)) * 100) / 100;
+    const matched = allParts.find(
+      (p) => (cEAN && p.ean_gtin === cEAN) || p.manufacturer_code.toUpperCase() === cProd.toUpperCase()
+    );
+    const up = xProd.toUpperCase();
+    let prefCode = "A-01-N2";
+    let reason = "Giro rápido Frente de Balcão";
+    if (up.includes("BATERIA")) { prefCode = "P-01-N1"; reason = "Pesado corrosivo → Pátio Nível 1"; }
+    else if (up.includes("DISCO")) { prefCode = "B-01-N1"; reason = "Peça pesada → Base Estante B Nível 1"; }
+    else if (up.includes("PASTILHA")) { prefCode = "A-02-N2"; reason = "Campeão de vendas → Frente Balcão Nível 2"; }
+    else if (up.includes("SENSOR") || up.includes("VELA")) { prefCode = "G-01-N2"; reason = "Componente fino → Gaveteiro Balcão"; }
+    const shelf =
+      (matched && allShelves.find((s) => s.id === matched.shelf_location_id)) ||
+      allShelves.find((s) => s.code.startsWith(prefCode)) ||
+      allShelves[0];
+
+    return {
+      id: idx + 1,
+      item_num: idx + 1,
+      supplier_prod_code: cProd,
+      barcode_ean: cEAN,
+      supplier_desc: xProd,
+      ncm: txt(prod, "NCM"),
+      cfop: txt(prod, "CFOP"),
+      uom: txt(prod, "uCom") || "UN",
+      qty_billed: qCom,
+      conversion_factor: 1,
+      qty_to_stock: Math.round(qCom),
+      unit_cost_billed: vUn,
+      icms_st_val: vST,
+      ipi_val: vIPI,
+      freight_val: vFrete,
+      effective_unit_cost: effCost,
+      suggested_sale_price: Math.round(effCost * 1.48 * 100) / 100,
+      mapped_part_id: matched ? matched.id : null,
+      mapped_sku: matched ? matched.distributor_sku : null,
+      subcategory_id: matched ? matched.subcategory_id : (subcats[0] && subcats[0].id) || 1,
+      assigned_shelf_id: shelf ? shelf.id : 1,
+      shelf_code: shelf ? shelf.code : "A-01-N2-B01",
+      suggestion_reason: matched ? "Reconhecido pelo Código do Fabricante / EAN" : reason,
+    };
+  });
+
+  return {
+    id: Date.now(),
+    access_key: key,
+    nfe_number: txt(ide, "nNF"),
+    series: txt(ide, "serie") || "1",
+    issue_date: (txt(ide, "dhEmi") || txt(ide, "dEmi")).slice(0, 10),
+    supplier_cnpj: txt(emit, "CNPJ"),
+    supplier_name: txt(emit, "xFant") || txt(emit, "xNome"),
+    supplier_uf: txt(emit, "UF"),
+    total_products: parseFloat(txt(tot, "vProd") || "0"),
+    total_icms_st: parseFloat(txt(tot, "vST") || "0"),
+    total_ipi: parseFloat(txt(tot, "vIPI") || "0"),
+    total_freight: parseFloat(txt(tot, "vFrete") || "0"),
+    total_nfe: parseFloat(txt(tot, "vNF") || "0"),
+    status: "PENDING_PUTAWAY",
+    installments,
+    items,
+    items_count: items.length,
+    total_units: items.reduce((a, i) => a + i.qty_to_stock, 0),
+  };
 }
 
 async function staticPost(url, body) {
@@ -422,6 +566,99 @@ async function staticPost(url, body) {
 
   if (url === "/api/sync/annual") {
     return { status: "ok", summary: "Modo Demonstração GitHub Pages: Base estática 1981–2027 já está 100% atualizada no navegador! (Para gravar no SQLite definitivo, rode localmente)." };
+  }
+
+  if (url === "/api/wms/shelves") {
+    const baseShelves = [...(staticStore.taxonomy.shelves || []), ...ov.shelves];
+    let nextId = baseShelves.length + 100;
+    const aisle = (body.aisle || "D").toUpperCase();
+    const label = body.aisle_label || `Corredor ${aisle}`;
+    let created = 0;
+    if (body.batch_mode) {
+      for (let r = 1; r <= Number(body.racks_count || 2); r++) {
+        for (let l = 1; l <= Number(body.levels_count || 3); l++) {
+          for (let b = 1; b <= Number(body.bins_count || 2); b++) {
+            const code = `${aisle}-${String(r).padStart(2, "0")}-N${l}-B${String(b).padStart(2, "0")}`;
+            if (!baseShelves.some((s) => s.code === code)) {
+              ov.shelves.push({ id: nextId++, code, aisle, aisle_label: label, rack: String(r).padStart(2, "0"), level: `N${l}`, bin_box: `B${String(b).padStart(2, "0")}`, zone_type: l === 1 ? "HEAVY_FLOOR" : body.zone_type, notes: body.notes || "" });
+              created++;
+            }
+          }
+        }
+      }
+    } else {
+      const code = `${aisle}-${String(body.rack || "01").padStart(2, "0")}-${body.level || "N2"}-${body.bin_box || "B01"}`;
+      ov.shelves.push({ id: nextId++, code, aisle, aisle_label: label, rack: body.rack, level: body.level, bin_box: body.bin_box, zone_type: body.zone_type, notes: body.notes || "" });
+      created = 1;
+    }
+    saveOverlay(ov);
+    return { ok: true, shelves_created: created };
+  }
+
+  if (url === "/api/wms/nfe/parse") {
+    let xmlText = body.xml_text || "";
+    if (body.use_sample) {
+      xmlText = await fetch("./data/sample_nfe.xml").then((r) => r.text());
+    } else if (body.xml_base64) {
+      const bin = atob(body.xml_base64);
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      xmlText = new TextDecoder("utf-8").decode(bytes);
+    }
+    const allShelves = [...(staticStore.taxonomy.shelves || []), ...ov.shelves];
+    const parsed = parseNfeXmlInBrowser(xmlText, allShelves, allParts, staticStore.taxonomy.subcategories);
+    const existing = ov.nfes.find((n) => n.access_key === parsed.access_key);
+    if (existing) return existing;
+    ov.nfes.push(parsed);
+    saveOverlay(ov);
+    return parsed;
+  }
+
+  const mConf = url.match(/^\/api\/wms\/nfe\/(\d+)\/confirm$/);
+  if (mConf) {
+    const nid = Number(mConf[1]);
+    const nfe = ov.nfes.find((n) => n.id === nid);
+    const allShelves = [...(staticStore.taxonomy.shelves || []), ...ov.shelves];
+    const overrides = new Map((body.items || []).map((x) => [Number(x.item_id), x]));
+    let totalUnits = 0;
+    for (const it of nfe.items) {
+      const o = overrides.get(it.id) || {};
+      const shId = Number(o.assigned_shelf_id || it.assigned_shelf_id);
+      const shObj = allShelves.find((s) => s.id === shId);
+      const conv = Number(o.conversion_factor || 1);
+      const qty = Math.max(1, Math.round(it.qty_billed * conv));
+      it.assigned_shelf_id = shId;
+      it.shelf_code = shObj ? shObj.code : it.shelf_code;
+      it.shelf_aisle_label = shObj ? shObj.aisle_label : "";
+      it.qty_to_stock = qty;
+      totalUnits += qty;
+      if (it.mapped_part_id) {
+        ov.stockAdjusts[it.mapped_part_id] = Number(ov.stockAdjusts[it.mapped_part_id] || 0) + qty;
+        ov.partShelves[it.mapped_part_id] = shId;
+      } else {
+        const newPid = 20000 + ov.parts.length + 1;
+        ov.parts.push({
+          id: newPid,
+          subcategory_id: it.subcategory_id,
+          distributor_sku: `LJ-${it.supplier_prod_code}`,
+          name: it.supplier_desc,
+          manufacturer_brand: nfe.supplier_name.split(" ")[0],
+          manufacturer_code: it.supplier_prod_code,
+          oem_code: "",
+          ean_gtin: it.barcode_ean,
+          unit: "UN",
+          cost_price_brl: it.effective_unit_cost,
+          wholesale_price_brl: Number(o.suggested_sale_price || it.suggested_sale_price),
+          stock_qty: qty,
+          shelf_location_id: shId,
+          shelf_code: it.shelf_code,
+        });
+      }
+    }
+    nfe.status = "STOCKED";
+    nfe.total_units = totalUnits;
+    saveOverlay(ov);
+    const route = [...nfe.items].sort((a, b) => (a.shelf_code || "").localeCompare(b.shelf_code || ""));
+    return { ok: true, stocked_items: nfe.items.length, total_units_added: totalUnits, nfe, putaway_route: route };
   }
 
   return { summary: "Salvo na sessão local do navegador (Modo Estático GitHub Pages)!", articles_processed: 1, applications_linked: 1 };
@@ -910,6 +1147,7 @@ function renderActiveSystemSubcategories() {
                     <div class="part-codes-grid">
                       <span class="code-chip">SKU: <strong>${esc(p.distributor_sku)}</strong></span>
                       ${p.oem_code ? `<span class="code-chip">OEM: <strong>${esc(p.oem_code)}</strong></span>` : ""}
+                      ${p.shelf_code ? `<span class="shelf-badge" title="${esc(p.shelf_aisle_label || 'Endereço físico no estoque')}">📍 ${esc(p.shelf_code)}</span>` : ""}
                       <span class="code-chip">Posição: <strong>${esc(p.position)}</strong></span>
                     </div>
                     ${p.application_notes ? `<div class="part-cross-preview">Obs: ${esc(p.application_notes)}</div>` : ""}
@@ -1541,8 +1779,403 @@ function setupLayoutLab() {
   });
 }
 
+// ============================================================================
+// MÓDULO FASE A: WMS DE PRATELEIRAS & RECEBIMENTO DE NF-e XML (FORNECEDORES)
+// ============================================================================
+let wmsState = {
+  shelves: [],
+  selectedAisle: "",
+  stagedNfe: null,
+};
+
+async function refreshOutboxPill() {
+  try {
+    const data = await apiGet("/api/wms/shelves");
+    wmsState.shelves = data.shelves || [];
+    const pending = data.outbox_pending || 0;
+    document.getElementById("offlineOutboxText").textContent =
+      pending > 0
+        ? `Offline-First Ativo • Fila Sync Olist/Sheets: ${pending} eventos prontos`
+        : `Offline-First Ativo • Estoque & Prateleiras Sincronizados`;
+  } catch (_) {}
+}
+
+async function loadWmsView() {
+  const data = await apiGet("/api/wms/shelves");
+  wmsState.shelves = data.shelves || [];
+  renderWmsShelves();
+}
+
+function renderWmsShelves() {
+  const q = (document.getElementById("wmsSearchInput")?.value || "").trim().toLowerCase();
+  const shelves = wmsState.shelves;
+
+  const totalSkus = shelves.reduce((a, s) => a + s.skus_count, 0);
+  const totalUnits = shelves.reduce((a, s) => a + s.total_units, 0);
+  const totalCost = shelves.reduce((a, s) => a + (s.stock_cost_value || 0), 0);
+  const totalSale = shelves.reduce((a, s) => a + (s.stock_sale_value || 0), 0);
+
+  document.getElementById("wmsKpiStrip").innerHTML = `
+    <div class="wms-kpi-card">
+      <div class="wms-kpi-label">Endereços / Prateleiras Ativas</div>
+      <div class="wms-kpi-val">${shelves.length} locais</div>
+    </div>
+    <div class="wms-kpi-card">
+      <div class="wms-kpi-label">Peças Guardadas (Unidades)</div>
+      <div class="wms-kpi-val">${totalUnits.toLocaleString("pt-BR")} un (${totalSkus} SKUs)</div>
+    </div>
+    <div class="wms-kpi-card">
+      <div class="wms-kpi-label">Custo Imobilizado em Estoque</div>
+      <div class="wms-kpi-val">${fmtMoney(totalCost)}</div>
+    </div>
+    <div class="wms-kpi-card">
+      <div class="wms-kpi-label">Potencial de Venda Balcão</div>
+      <div class="wms-kpi-val">${fmtMoney(totalSale)}</div>
+    </div>
+  `;
+
+  const aisles = Array.from(new Set(shelves.map((s) => s.aisle)));
+  const filterWrap = document.getElementById("wmsAisleFilters");
+  filterWrap.innerHTML =
+    `<button class="chip ${wmsState.selectedAisle === "" ? "active" : ""}" data-aisle="">Todos os Setores (${shelves.length})</button>` +
+    aisles
+      .map((a) => {
+        const lbl = shelves.find((s) => s.aisle === a)?.aisle_label || `Corredor ${a}`;
+        return `<button class="chip ${wmsState.selectedAisle === a ? "active" : ""}" data-aisle="${esc(a)}">Setor ${esc(a)} • ${esc(lbl.split("•")[0].trim())}</button>`;
+      })
+      .join("");
+
+  filterWrap.querySelectorAll(".chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      wmsState.selectedAisle = btn.dataset.aisle;
+      renderWmsShelves();
+    });
+  });
+
+  const filtered = shelves.filter((sh) => {
+    if (wmsState.selectedAisle && sh.aisle !== wmsState.selectedAisle) return false;
+    if (!q) return true;
+    if (sh.code.toLowerCase().includes(q) || (sh.aisle_label || "").toLowerCase().includes(q) || (sh.notes || "").toLowerCase().includes(q)) return true;
+    return (sh.items || []).some(
+      (it) =>
+        it.name.toLowerCase().includes(q) ||
+        it.distributor_sku.toLowerCase().includes(q) ||
+        (it.manufacturer_code || "").toLowerCase().includes(q) ||
+        (it.oem_code || "").toLowerCase().includes(q)
+    );
+  });
+
+  document.getElementById("wmsShelvesGrid").innerHTML = filtered
+    .map(
+      (sh) => `
+      <div class="shelf-bento-card ${sh.items.length ? "has-items" : ""}">
+        <div class="shelf-card-head">
+          <span class="shelf-code-big">📍 ${esc(sh.code)}</span>
+          <span class="tag-cat">${esc(sh.zone_type)} • Nível ${esc(sh.level)}</span>
+        </div>
+        <div>
+          <div class="row-title">${esc(sh.aisle_label)} (Estante ${esc(sh.rack)} • Box ${esc(sh.bin_box)})</div>
+          <div class="row-subtitle">${esc(sh.notes || "Prateleira pronta para alocação")}</div>
+        </div>
+        <div class="part-codes-grid">
+          <span class="code-chip">SKUs: <strong>${sh.skus_count}</strong></span>
+          <span class="code-chip">Saldo Físico: <strong>${sh.total_units} un</strong></span>
+          <span class="code-chip">Valor Custo: <strong>${fmtMoney(sh.stock_cost_value)}</strong></span>
+        </div>
+        ${
+          sh.items.length
+            ? `<div class="shelf-items-mini-list">
+                ${sh.items
+                  .map(
+                    (it) => `
+                    <div class="shelf-mini-item">
+                      <div style="min-width:0">
+                        <strong>${esc(it.manufacturer_brand)} ${esc(it.manufacturer_code)}</strong> — ${esc(it.name.slice(0, 44))}
+                      </div>
+                      <span class="part-stock-pill">${it.stock_qty} ${esc(it.unit)}</span>
+                    </div>`
+                  )
+                  .join("")}
+               </div>`
+            : `<div class="muted-text" style="font-size:0.75rem">Vazia — disponível para novos itens</div>`
+        }
+      </div>`
+    )
+    .join("");
+}
+
+async function loadNfeView() {
+  const [shelvesResp, nfeResp] = await Promise.all([apiGet("/api/wms/shelves"), apiGet("/api/wms/nfe")]);
+  wmsState.shelves = shelvesResp.shelves || [];
+  renderNfeHistory(nfeResp.nfes || [], nfeResp.outbox_summary || []);
+}
+
+function renderNfeHistory(nfes, outbox) {
+  document.getElementById("nfeOutboxPills").innerHTML = outbox.length
+    ? outbox
+        .map((o) => `<span class="code-chip">${esc(o.target_system)}: <strong>${o.cnt} (${esc(o.status)})</strong></span>`)
+        .join("")
+    : `<span class="code-chip">Fila Outbox pronta p/ Olist ERP & Google Sheets</span>`;
+
+  const wrap = document.getElementById("nfeHistoryTableWrap");
+  if (!nfes.length) {
+    wrap.innerHTML = `<p class="muted-text">Nenhuma NF-e importada ainda. Clique em <strong>"⚡ Testar com NF-e SEFAZ Realista"</strong> acima para simular o recebimento completo!</p>`;
+    return;
+  }
+
+  wrap.innerHTML = `
+    <div class="nfe-table-scroll">
+      <table class="nfe-items-table">
+        <thead>
+          <tr>
+            <th>NF-e / Série</th>
+            <th>Emissão</th>
+            <th>Fornecedor (CNPJ)</th>
+            <th>Itens / Unid.</th>
+            <th>ICMS-ST + IPI</th>
+            <th>Total NF-e</th>
+            <th>Boletos / Duplicatas</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${nfes
+            .map(
+              (n) => `
+            <tr>
+              <td><strong>#${esc(n.nfe_number)}</strong> / ${esc(n.series)}</td>
+              <td>${esc(n.issue_date)}</td>
+              <td><strong>${esc(n.supplier_name)}</strong><br/><span class="muted-text">${esc(n.supplier_cnpj)}</span></td>
+              <td>${n.items_count} itens (${n.total_units} un)</td>
+              <td>${fmtMoney((n.total_icms_st || 0) + (n.total_ipi || 0))}</td>
+              <td><strong>${fmtMoney(n.total_nfe)}</strong></td>
+              <td>${(n.installments || []).map((d) => `${esc(d.due_date)}: ${fmtMoney(d.amount)}`).join("<br/>") || "À vista"}</td>
+              <td><span class="${n.status === "STOCKED" ? "part-stock-pill" : "shelf-badge"}">${n.status === "STOCKED" ? "ESTOQUE ALIMENTADO" : "AGUARDANDO GUARDA"}</span></td>
+            </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderStagedNfe(nfe) {
+  wmsState.stagedNfe = nfe;
+  const area = document.getElementById("nfeStagingArea");
+  area.classList.remove("hidden");
+
+  const shelfOptionsHtml = (selectedId) =>
+    wmsState.shelves
+      .map(
+        (s) =>
+          `<option value="${s.id}" ${Number(s.id) === Number(selectedId) ? "selected" : ""}>📍 ${esc(s.code)} — ${esc(s.aisle_label)}</option>`
+      )
+      .join("");
+
+  area.innerHTML = `
+    <div class="nfe-stage-card">
+      <div class="subcat-top-bar">
+        <div>
+          <span class="step-pill step-pill-blue">CONFERÊNCIA DE ENTRADA NF-e #${esc(nfe.nfe_number)}</span>
+          <h3 style="margin-top:4px">${esc(nfe.supplier_name)} (CNPJ ${esc(nfe.supplier_cnpj)})</h3>
+          <div class="muted-text">Chave SEFAZ: <code>${esc(nfe.access_key)}</code> • Emissão: ${esc(nfe.issue_date)}</div>
+        </div>
+        ${
+          nfe.status === "STOCKED"
+            ? `<span class="part-stock-pill">✅ Nota já lançada no estoque!</span>`
+            : `<button class="btn btn-primary" id="btnConfirmNfePutaway">✅ Confirmar Entrada no Estoque & Gerar Romaneio de Guarda</button>`
+        }
+      </div>
+
+      <div class="nfe-summary-grid">
+        <div class="mech-spec-box"><div class="mech-spec-label">Valor Produtos</div><div class="mech-spec-val">${fmtMoney(nfe.total_products)}</div></div>
+        <div class="mech-spec-box"><div class="mech-spec-label">ICMS-ST + IPI + Frete</div><div class="mech-spec-val">${fmtMoney((nfe.total_icms_st || 0) + (nfe.total_ipi || 0) + (nfe.total_freight || 0))}</div></div>
+        <div class="mech-spec-box"><div class="mech-spec-label">Total da Nota Fiscal</div><div class="mech-spec-val">${fmtMoney(nfe.total_nfe)}</div></div>
+        <div class="mech-spec-box"><div class="mech-spec-label">Duplicatas (Contas a Pagar)</div><div class="mech-spec-val">${(nfe.installments || []).length} parcela(s) extraída(s)</div></div>
+      </div>
+
+      <div class="nfe-table-scroll">
+        <table class="nfe-items-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Cód. Forn. / EAN</th>
+              <th>Descrição na Nota Fiscal & Vínculo</th>
+              <th>Qtd Nota</th>
+              <th>Fator CX→UN</th>
+              <th>Custo Real Un. (c/ ST+IPI)</th>
+              <th>Preço Venda Sugerido</th>
+              <th>Prateleira Sugerida (WMS)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${nfe.items
+              .map(
+                (it) => `
+              <tr data-nfe-item-id="${it.id}">
+                <td>${it.item_num}</td>
+                <td><strong>${esc(it.supplier_prod_code)}</strong><br/><span class="muted-text">${esc(it.barcode_ean || "Sem EAN")}</span></td>
+                <td>
+                  <strong>${esc(it.supplier_desc)}</strong><br/>
+                  <span class="muted-text">${it.mapped_sku ? `✅ Vinculado ao SKU <strong>${esc(it.mapped_sku)}</strong>` : "🆕 Novo SKU será criado automaticamente"} • ${esc(it.suggestion_reason)}</span>
+                </td>
+                <td>${it.qty_billed} ${esc(it.uom)}</td>
+                <td><input type="number" step="1" min="1" class="nfe-inline-input inp-conv" style="width:62px" value="${it.conversion_factor}" /></td>
+                <td><strong>${fmtMoney(it.effective_unit_cost)}</strong></td>
+                <td><input type="number" step="0.01" class="nfe-inline-input inp-sale" style="width:92px" value="${it.suggested_sale_price}" /></td>
+                <td>
+                  <select class="nfe-inline-select sel-shelf">${shelfOptionsHtml(it.assigned_shelf_id)}</select>
+                </td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const btnConf = document.getElementById("btnConfirmNfePutaway");
+  if (btnConf) {
+    btnConf.addEventListener("click", async () => {
+      btnConf.disabled = true;
+      btnConf.textContent = "Gravando Estoque & Endereços...";
+      const itemOverrides = Array.from(area.querySelectorAll("tr[data-nfe-item-id]")).map((tr) => ({
+        item_id: Number(tr.dataset.nfeItemId),
+        conversion_factor: Number(tr.querySelector(".inp-conv").value || 1),
+        suggested_sale_price: Number(tr.querySelector(".inp-sale").value || 0),
+        assigned_shelf_id: Number(tr.querySelector(".sel-shelf").value),
+      }));
+
+      const res = await apiPost(`/api/wms/nfe/${nfe.id}/confirm`, { items: itemOverrides });
+      showToast(`Estoque atualizado (+${res.total_units_added} unidades)! Romaneio de Guarda gerado.`);
+      area.classList.add("hidden");
+      renderPutawaySlip(res.nfe, res.putaway_route || []);
+      await Promise.all([loadStats(), refreshOutboxPill(), loadNfeView()]);
+    });
+  }
+}
+
+function renderPutawaySlip(nfe, route) {
+  const slip = document.getElementById("nfePutawaySlipArea");
+  slip.classList.remove("hidden");
+  slip.innerHTML = `
+    <div class="putaway-slip-card">
+      <div class="subcat-top-bar">
+        <div>
+          <span class="part-stock-pill">✅ ENTRADA CONCLUÍDA • FILA OLIST & GOOGLE SHEETS ATUALIZADA</span>
+          <h3 style="margin-top:6px">Romaneio de Guarda Física nas Prateleiras — NF-e #${esc(nfe.nfe_number)}</h3>
+          <p class="muted-text">Itens ordenados sequencialmente por Corredor → Estante → Nível para guarda rápida sem caminhar em zigue-zague:</p>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="window.print()">🖨️ Imprimir Mapa de Guarda</button>
+      </div>
+      <div class="nfe-table-scroll">
+        <table class="nfe-items-table">
+          <thead>
+            <tr>
+              <th>Ordem de Guarda (Prateleira)</th>
+              <th>Quantidade a Guardar</th>
+              <th>Peça / Código</th>
+              <th>Código de Barras (EAN)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${route
+              .map(
+                (r) => `
+              <tr>
+                <td><span class="shelf-code-big">📍 ${esc(r.shelf_code)}</span> <span class="muted-text">${esc(r.shelf_aisle_label || "")}</span></td>
+                <td><strong style="font-size:0.95rem">${r.qty_to_stock} UN</strong></td>
+                <td><strong>${esc(r.supplier_prod_code)}</strong> — ${esc(r.supplier_desc)}</td>
+                <td><code>${esc(r.barcode_ean || "-")}</code></td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function setupWmsAndNfeModule() {
+  // Alternância entre as 3 abas principais da loja
+  document.querySelectorAll("#mainModuleTabs .module-tab").forEach((tab) => {
+    tab.addEventListener("click", async () => {
+      document.querySelectorAll("#mainModuleTabs .module-tab").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      const view = tab.dataset.view;
+      document.getElementById("viewCatalogSection").classList.toggle("hidden", view !== "catalog");
+      document.getElementById("viewNfeSection").classList.toggle("hidden", view !== "nfe");
+      document.getElementById("viewWmsSection").classList.toggle("hidden", view !== "wms");
+
+      if (view === "nfe") await loadNfeView();
+      if (view === "wms") await loadWmsView();
+    });
+  });
+
+  // Botão Testar com XML Exemplo SEFAZ
+  document.getElementById("btnLoadSampleNfeXml")?.addEventListener("click", async () => {
+    await loadNfeView();
+    const staged = await apiPost("/api/wms/nfe/parse", { use_sample: true });
+    renderStagedNfe(staged);
+    showToast(`NF-e #${staged.nfe_number} lida com sucesso! Confira as prateleiras sugeridas.`);
+  });
+
+  // Upload de arquivo .XML real do fornecedor
+  document.getElementById("nfeXmlFileInput")?.addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    await loadNfeView();
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let binary = "";
+    for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+    const staged = await apiPost("/api/wms/nfe/parse", { xml_base64: btoa(binary) });
+    renderStagedNfe(staged);
+    showToast(`XML "${file.name}" processado offline!`);
+    e.target.value = "";
+  });
+
+  // Busca no Mapa WMS
+  document.getElementById("wmsSearchInput")?.addEventListener("input", renderWmsShelves);
+
+  // Modal Nova Prateleira / Corredor em Lote
+  document.getElementById("btnOpenNewShelfModal")?.addEventListener("click", () => {
+    document.getElementById("newShelfModalBackdrop").classList.remove("hidden");
+  });
+
+  document.getElementById("shelfBatchMode")?.addEventListener("change", (e) => {
+    document.getElementById("shelfBatchInputs").classList.toggle("hidden", !e.target.checked);
+    document.getElementById("shelfSingleInputs").classList.toggle("hidden", e.target.checked);
+  });
+
+  document.getElementById("newShelfForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const batchMode = document.getElementById("shelfBatchMode").checked;
+    const res = await apiPost("/api/wms/shelves", {
+      aisle: document.getElementById("shelfAisle").value,
+      aisle_label: document.getElementById("shelfAisleLabel").value,
+      zone_type: document.getElementById("shelfZoneType").value,
+      notes: document.getElementById("shelfNotes").value,
+      batch_mode: batchMode,
+      racks_count: document.getElementById("shelfBatchRacks").value,
+      levels_count: document.getElementById("shelfBatchLevels").value,
+      bins_count: document.getElementById("shelfBatchBins").value,
+      rack: document.getElementById("shelfSingleRack").value,
+      level: document.getElementById("shelfSingleLevel").value,
+      bin_box: document.getElementById("shelfSingleBin").value,
+    });
+    document.getElementById("newShelfModalBackdrop").classList.add("hidden");
+    showToast(`${res.shelves_created} endereço(s) de prateleira criado(s)!`);
+    await loadWmsView();
+  });
+}
+
 (async function init() {
   setupEventListeners();
   setupLayoutLab();
-  await Promise.all([loadStats(), loadBrands()]);
+  setupWmsAndNfeModule();
+  await Promise.all([loadStats(), loadBrands(), refreshOutboxPill()]);
 })();
