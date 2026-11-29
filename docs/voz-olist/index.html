@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VozOlist PC — Assistente por Voz para Olist, XML, Impressão Frente/Costas e Computador</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="print-mode-both">
+
+  <!-- BARRA SUPERIOR FIXA DE NAVEGAÇÃO FÁCIL (FUNDO BRANCO) -->
+  <header class="top-navbar">
+    <div class="top-navbar-inner">
+      <div class="brand-box">
+        <div class="brand-icon">🎙️</div>
+        <div>
+          <div class="brand-title">VozOlist PC</div>
+          <div class="brand-subtitle">Voz para Olist ERP • Leitor XML • NF-e + Localização nas Costas • Google &amp; Claude</div>
+        </div>
+      </div>
+
+      <nav class="nav-pills" aria-label="Navegação Principal">
+        <a href="#sec-voice" class="nav-pill active">1. Microfone de Voz</a>
+        <a href="#sec-xml" class="nav-pill">2. Ler XML &amp; Estoque Olist</a>
+        <a href="#sec-print" class="nav-pill">3. Imprimir NF-e + Costas</a>
+        <a href="#sec-pc" class="nav-pill">4. Google, Claude &amp; Olist</a>
+        <a href="#sec-config" class="nav-pill">5. Configurar &amp; Baixar .EXE</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-container">
+
+    <!-- GUIA RÁPIDO DE BOAS-VINDAS -->
+    <section class="welcome-guide">
+      <div>
+        <h1>Painel Simplificado — Tudo em Uma Única Página Clara</h1>
+        <p>
+          Cada bloco abaixo tem um quadro azul <strong>"Como Usar Este Item"</strong> explicando o passo a passo.
+          Você pode <strong>falar pelo microfone</strong> ou <strong>clicar nos botões de cada bloco</strong> para testar agora mesmo.
+        </p>
+      </div>
+      <div class="status-badge" id="systemModeBadge">
+        <span>●</span> <span id="systemModeText">Pronto para Testar (Simulador Olist Ativo)</span>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         ITEM 1: COMANDO DE VOZ CENTRAL (OLIST + COMPUTADOR)
+         ===================================================================== -->
+    <section id="sec-voice" class="module-card">
+      <div class="module-header">
+        <div class="module-title-group">
+          <span class="step-number-badge">ITEM 1</span>
+          <h2 class="module-title">Central de Comando por Voz (Olist + Computador)</h2>
+        </div>
+        <button type="button" class="btn btn-outline" id="btnToggleMute">🔊 Resposta por Voz: Ligada</button>
+      </div>
+
+      <div class="instruction-box">
+        <div class="instruction-title">📖 Como usar este item — Passo a Passo</div>
+        <div class="instruction-steps">
+          <div class="inst-step">
+            <strong>Passo 1 — Clique no Microfone</strong>
+            Clique no botão grande <em>"Clique e Fale seu Comando"</em> (se o navegador pedir permissão do microfone, clique em <em>Permitir</em>).
+          </div>
+          <div class="inst-step">
+            <strong>Passo 2 — Diga o que precisa</strong>
+            Exemplos: <em>"Ler nota XML"</em>, <em>"Imprimir nota 1042 com localização nas costas"</em>, <em>"Abrir Google e procurar..."</em> ou <em>"Abrir Claude e executar tarefa..."</em>.
+          </div>
+          <div class="inst-step">
+            <strong>Passo 3 — Ou teste em 1 clique sem microfone</strong>
+            Também pode digitar na caixa ao lado ou clicar em qualquer um dos botões de exemplo abaixo para ver o sistema agir na hora!
+          </div>
+        </div>
+      </div>
+
+      <div class="voice-hero-grid">
+        <button type="button" class="mic-button-big" id="btnMicMain">
+          <div class="mic-icon-circle" id="micIconSymbol">🎙️</div>
+          <div style="font-size: 16.5px; font-weight: 800;" id="micStatusTitle">Clique e Fale seu Comando</div>
+          <div style="font-size: 13px; color: #64748b;" id="micStatusSub">Reconhecimento em Português (Brasil)</div>
+        </button>
+
+        <div class="voice-console-box">
+          <div>
+            <label for="voiceTextInput" style="display:block; font-weight:700; font-size:13.5px; margin-bottom:6px;">
+              Comando reconhecido (ou digite aqui para testar agora):
+            </label>
+            <div class="command-input-row">
+              <input
+                type="text"
+                id="voiceTextInput"
+                class="input-clean"
+                placeholder="Ex: Imprimir nota fiscal 1042 com a localização nas costas..."
+              />
+              <button type="button" class="btn btn-primary" id="btnRunVoiceText">Executar Comando →</button>
+            </div>
+          </div>
+
+          <div class="spoken-response-banner" id="spokenResponseBox">
+            🤖 <strong>Assistente VozOlist:</strong> Olá! Clique no microfone ou escolha um dos exemplos abaixo para testar a leitura de XML, a impressão frente/costas ou ações no Google e Claude.
+          </div>
+
+          <div>
+            <div style="font-size:12.5px; font-weight:700; color:#475569; margin-bottom:4px;">
+              ⚡ Clique em um exemplo abaixo para testar imediatamente:
+            </div>
+            <div class="quick-voice-chips">
+              <button type="button" class="voice-chip" data-cmd="Ler nota XML de fornecedor">📄 "Ler nota XML de fornecedor"</button>
+              <button type="button" class="voice-chip" data-cmd="Confirmar entrada do XML e atualizar estoque">✅ "Confirmar XML e atualizar estoque"</button>
+              <button type="button" class="voice-chip" data-cmd="Mostrar nota fiscal 001042 com localização nas costas">🖨️ "Nota 001042 com localização nas costas"</button>
+              <button type="button" class="voice-chip" data-cmd="Emitir nota fiscal do pedido 455">🧾 "Emitir nota fiscal do pedido 455"</button>
+              <button type="button" class="voice-chip" data-cmd="Qual o estoque e localização da peça OC504 no Olist?">📍 "Localização da peça OC504 no Olist"</button>
+              <button type="button" class="voice-chip" data-cmd="Abrir Google e procurar amortecedor Cofap GP33208 Strada">🌐 "Abrir Google e procurar Cofap GP33208"</button>
+              <button type="button" class="voice-chip" data-cmd="Abrir Claude e executar tarefa: escreva um e-mail curto solicitando garantia de 2 amortecedores com vazamento ao fornecedor">🤖 "Abrir Claude e pedir e-mail de garantia"</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         ITEM 2: LER ARQUIVOS .XML DE FORNECEDORES E ATUALIZAR ESTOQUE NO OLIST
+         ===================================================================== -->
+    <section id="sec-xml" class="module-card">
+      <div class="module-header">
+        <div class="module-title-group">
+          <span class="step-number-badge">ITEM 2</span>
+          <h2 class="module-title">Ler Nota Fiscal .XML &amp; Atualizar Estoque e Localização no Olist</h2>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" id="btnLoadSampleXml">⚡ Carregar XML de Exemplo (Teste Rápido)</button>
+          <button type="button" class="btn btn-success" id="btnConfirmXmlStock">✅ Confirmar e Atualizar Estoque no Olist</button>
+        </div>
+      </div>
+
+      <div class="instruction-box">
+        <div class="instruction-title">📖 Como usar este item — Passo a Passo</div>
+        <div class="instruction-steps">
+          <div class="inst-step">
+            <strong>Passo 1 — Carregar o arquivo .XML</strong>
+            Arraste o arquivo <code>.xml</code> enviado pelo fornecedor na caixa tracejada abaixo (ou clique em <em>"⚡ Carregar XML de Exemplo"</em> para testar agora).
+          </div>
+          <div class="inst-step">
+            <strong>Passo 2 — Conferir a Localização no Olist</strong>
+            O sistema já busca o saldo atual e o campo <strong>Localização</strong> (Corredor / Prateleira / Gaveta) cadastrado no Olist. Se quiser mudar a prateleira, basta editar na tabela!
+          </div>
+          <div class="inst-step">
+            <strong>Passo 3 — Somar no Estoque</strong>
+            Clique no botão verde <em>"✅ Confirmar e Atualizar Estoque no Olist"</em> (ou fale <em>"Confirmar XML e atualizar estoque"</em>). As quantidades são somadas na hora.
+          </div>
+        </div>
+      </div>
+
+      <div class="xml-dropzone" id="xmlDropzone">
+        <input type="file" id="xmlFileInput" accept=".xml,text/xml" class="hidden" />
+        <p style="font-size:15.5px; font-weight:700; margin-bottom:6px;">
+          📂 Arraste e solte aqui o arquivo <code>.XML</code> da Nota Fiscal do fornecedor
+        </p>
+        <p style="font-size:13.5px; color:#64748b; margin-bottom:12px;">
+          No computador da loja ele também lê automaticamente a pasta <code>C:\VozOlist_PC\notas_xml</code> quando você fala <em>"Ler nota XML"</em>.
+        </p>
+        <button type="button" class="btn btn-outline" id="btnPickXmlFile">Selecionar Arquivo .XML no Computador</button>
+      </div>
+
+      <div id="xmlSummaryBanner" style="margin-bottom:14px; font-size:14.5px; font-weight:700; color:#1e3a8a;"></div>
+
+      <div class="clean-table-wrap">
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th>Código SKU</th>
+              <th>Peça na Nota XML</th>
+              <th>Saldo Atual Olist</th>
+              <th>Entrada (+XML)</th>
+              <th>Novo Saldo</th>
+              <th>📍 Localização no Estoque (Cadastro Olist)</th>
+            </tr>
+          </thead>
+          <tbody id="xmlItemsTbody">
+            <tr>
+              <td colspan="6" style="text-align:center; color:#64748b; padding:24px;">
+                Clique em <strong>"⚡ Carregar XML de Exemplo"</strong> acima ou selecione um arquivo <code>.xml</code> para visualizar os itens e atualizar o estoque.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         ITEM 3: IMPRIMIR NF-E (FRENTE) + LOCALIZAÇÃO DAS PEÇAS NAS COSTAS
+         ===================================================================== -->
+    <section id="sec-print" class="module-card">
+      <div class="module-header">
+        <div class="module-title-group">
+          <span class="step-number-badge">ITEM 3</span>
+          <h2 class="module-title">Imprimir NF-e + Localização das Peças NAS COSTAS da Folha</h2>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input
+            type="text"
+            id="nfeSearchInput"
+            class="input-clean"
+            style="width:210px; padding:9px 12px; font-size:14px;"
+            placeholder="Nº da Nota (ex: 001042)"
+          />
+          <button type="button" class="btn btn-outline" id="btnSearchNfe">🔍 Buscar NF-e</button>
+        </div>
+      </div>
+
+      <div class="instruction-box">
+        <div class="instruction-title">📖 Como usar este item — Passo a Passo</div>
+        <div class="instruction-steps">
+          <div class="inst-step">
+            <strong>Passo 1 — Escolha a Nota Fiscal</strong>
+            Digite o número da nota (ex: <code>001042</code> ou <code>001041</code>) ou fale <em>"Imprimir nota fiscal 1042"</em>. O sistema puxa a DANFE + a <strong>Localização</strong> de cada peça no Olist.
+          </div>
+          <div class="inst-step">
+            <strong>Passo 2 — Escolha o Tipo da sua Impressora</strong>
+            Se a impressora faz frente e verso sozinha, use a <strong>Opção A</strong>. Se for impressora comum, use a <strong>Opção B</strong> (imprime a Frente, vira o papel e imprime as Costas!).
+          </div>
+          <div class="inst-step">
+            <strong>Passo 3 — Entregue ao Estoque</strong>
+            O estoquista recebe uma única folha: na <strong>Frente</strong> vai a Nota Fiscal do cliente e nas <strong>Costas</strong> vai o roteiro grande com Corredor, Prateleira e Gaveta!
+          </div>
+        </div>
+      </div>
+
+      <!-- Seletor Claro do Modo de Impressão -->
+      <div class="printer-mode-selector">
+        <div class="printer-mode-option selected" id="optDuplexAuto">
+          <h4>🖨️ Opção A: Impressora Frente e Verso Automática (Duplex)</h4>
+          <p style="margin-bottom:10px;">Envia Página 1 (DANFE) e Página 2 (Localização nas Costas) juntas de uma só vez.</p>
+          <button type="button" class="btn btn-primary" id="btnPrintBothDuplex">
+            🖨️ Imprimir Frente + Costas Agora
+          </button>
+        </div>
+
+        <div class="printer-mode-option" id="optManualFlip">
+          <h4>📄 Opção B: Impressora Comum (Virar a Folha Manualmente)</h4>
+          <p style="margin-bottom:10px;">Passo 1 imprime a DANFE. Depois recoloque a folha virada na bandeja e clique no Passo 2!</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline" id="btnPrintFrontOnly">1º Imprimir FRENTE (DANFE)</button>
+            <button type="button" class="btn btn-primary" id="btnPrintBackOnly">2º Imprimir COSTAS (Localização)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ÁREA DE PRÉ-VISUALIZAÇÃO E IMPRESSÃO REAL A4 (FRENTE + COSTAS) -->
+      <div id="printableArea" class="sheets-preview-grid">
+        <!-- PÁGINA 1: FRENTE DA FOLHA (DANFE NF-e) -->
+        <div class="a4-sheet" id="printSheetFront">
+          <div class="sheet-side-ribbon">PÁGINA 1 — FRENTE DA FOLHA (DANFE NF-e OFICIAL)</div>
+          <div class="danfe-header-box">
+            <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+              <div>
+                <div style="font-size:16px; font-weight:800;" id="danfeStoreName">Autopeças Central Ltda</div>
+                <div style="font-size:12.5px; color:#334155;" id="danfeStoreCnpj">CNPJ: 12.345.678/0001-90</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:17px; font-weight:900;">DANFE • NF-e Nº <span id="danfeNumber">001042</span></div>
+                <div style="font-size:12px; color:#334155;">Série <span id="danfeSerie">1</span> • Emissão: <span id="danfeDate">29/11/2026</span></div>
+              </div>
+            </div>
+            <div class="danfe-key-mono">
+              <strong>CHAVE DE ACESSO SEFAZ:</strong> <span id="danfeAccessKey">3526 1112 3456 7800 0190 5500 1000 0010 4210 0482 9104</span>
+            </div>
+          </div>
+
+          <div style="border:1px solid #cbd5e1; padding:10px 12px; border-radius:6px; margin-bottom:12px; font-size:13px;">
+            <div><strong>DESTINATÁRIO:</strong> <span id="danfeCustomer">OFICINA MECÂNICA IRMÃOS SILVA LTDA</span></div>
+            <div><strong>CPF/CNPJ:</strong> <span id="danfeCustomerDoc">34.567.890/0001-12</span> • <strong>CIDADE:</strong> <span id="danfeCustomerCity">Campinas - SP</span></div>
+          </div>
+
+          <table class="clean-table" style="border:1px solid #cbd5e1; margin-bottom:12px;">
+            <thead>
+              <tr>
+                <th>Cód.</th>
+                <th>Descrição do Produto</th>
+                <th>Qtd</th>
+                <th>V. Unit</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody id="danfeFrontItemsTbody"></tbody>
+          </table>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; border-top:2px solid #0f172a; padding-top:10px; font-size:15px; font-weight:800;">
+            <span>Pedido Olist #<span id="danfeOrderNum">450</span></span>
+            <span>VALOR TOTAL DA NOTA: <span id="danfeTotalValue">R$ 1.136,70</span></span>
+          </div>
+          <div style="margin-top:8px; font-size:11.5px; color:#475569; text-align:center;">
+            🔄 <em>Vire esta folha para conferir o Mapa de Localização das Peças no Estoque (impresso nas costas).</em>
+          </div>
+        </div>
+
+        <!-- PÁGINA 2: COSTAS / VERSO DA FOLHA (MAPA DE LOCALIZAÇÃO NO ESTOQUE OLIST) -->
+        <div class="a4-sheet" id="printSheetBack">
+          <div class="sheet-side-ribbon back-ribbon">PÁGINA 2 — COSTAS DA NF-E (LOCALIZAÇÃO NO ESTOQUE OLIST)</div>
+          <div style="border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:14px;">
+            <div style="font-size:18px; font-weight:900;">
+              📍 ROTEIRO DE SEPARAÇÃO NO ESTOQUE — NF-e Nº <span id="backNfeNumber">001042</span>
+            </div>
+            <div style="font-size:13px; color:#334155;">
+              Cliente: <strong id="backCustomerName">OFICINA MECÂNICA IRMÃOS SILVA LTDA</strong> • Ordenado automaticamente por Corredor / Prateleira (Cadastro Olist)
+            </div>
+          </div>
+
+          <div id="backPickingListContainer"></div>
+
+          <div style="margin-top:16px; border-top:1.5px dashed #64748b; padding-top:10px; display:flex; justify-content:space-between; font-size:12.5px; color:#334155;">
+            <span>Separado por: _______________________</span>
+            <span>Conferido por: _______________________</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         ITEM 4: ATUAR NO COMPUTADOR EM GERAL (GOOGLE, CLAUDE, OLIST)
+         ===================================================================== -->
+    <section id="sec-pc" class="module-card">
+      <div class="module-header">
+        <div class="module-title-group">
+          <span class="step-number-badge">ITEM 4</span>
+          <h2 class="module-title">Comandos no Computador (Google, Claude e Consultas Olist)</h2>
+        </div>
+      </div>
+
+      <div class="instruction-box">
+        <div class="instruction-title">📖 Como usar este item — Passo a Passo</div>
+        <div class="instruction-steps">
+          <div class="inst-step">
+            <strong>1. Abrir Google e Procurar</strong>
+            Fale <em>"Abrir Google e procurar [nome ou código da peça]"</em> ou preencha o primeiro cartão abaixo. Ele abre a pesquisa no navegador na hora.
+          </div>
+          <div class="inst-step">
+            <strong>2. Abrir Claude e Executar Tarefa</strong>
+            Fale <em>"Abrir Claude e executar tarefa: [o que deseja]"</em>. O sistema copia sua ordem pronta para a Área de Transferência e abre o Claude (basta teclar <code>Ctrl+V</code> e <code>Enter</code>!).
+          </div>
+          <div class="inst-step">
+            <strong>3. Consultar Estoque e Prateleira Olist</strong>
+            Fale <em>"Qual a localização da peça OC504?"</em> ou consulte no terceiro cartão para ver e editar a prateleira de qualquer peça cadastrada.
+          </div>
+        </div>
+      </div>
+
+      <div class="pc-actions-grid">
+        <!-- Cartão A: Google -->
+        <div class="pc-task-card">
+          <div>
+            <h3>🌐 Abrir Google e Procurar</h3>
+            <p style="font-size:13.5px; color:#475569; margin:6px 0 12px;">
+              Pesquisa equivalências de peças, códigos OEM, fornecedores ou qualquer assunto no Google.
+            </p>
+            <input
+              type="text"
+              id="googleQueryInput"
+              class="input-clean"
+              value="amortecedor Cofap GP33208 Fiat Strada aplicação"
+              placeholder="O que deseja procurar no Google?"
+            />
+          </div>
+          <button type="button" class="btn btn-primary" id="btnOpenGoogle">🌐 Abrir Google e Procurar Agora</button>
+        </div>
+
+        <!-- Cartão B: Claude -->
+        <div class="pc-task-card">
+          <div>
+            <h3>🤖 Abrir Claude e Executar Tarefa</h3>
+            <p style="font-size:13.5px; color:#475569; margin:6px 0 12px;">
+              Copia automaticamente a tarefa falada/digitada e abre o <strong>Claude</strong> pronto para executar.
+            </p>
+            <textarea
+              id="claudeTaskInput"
+              class="input-clean"
+              rows="3"
+              placeholder="Descreva a tarefa para o Claude..."
+            >Escreva uma mensagem profissional de cobrança de garantia para o fornecedor referente a 2 amortecedores dianteiros com vazamento na NF 94821.</textarea>
+            <div id="claudeStatusFeedback" class="claude-result-box hidden"></div>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnOpenClaude">🤖 Copiar Tarefa + Abrir Claude</button>
+        </div>
+
+        <!-- Cartão C: Consulta Rápida de Estoque & Prateleiras Olist -->
+        <div class="pc-task-card">
+          <div>
+            <h3>📍 Consultar Estoque &amp; Prateleiras Olist</h3>
+            <p style="font-size:13.5px; color:#475569; margin:6px 0 12px;">
+              Veja na hora onde cada peça está guardada no estoque do Olist e o saldo atualizado:
+            </p>
+            <input
+              type="text"
+              id="quickSkuFilter"
+              class="input-clean"
+              placeholder="Filtrar por código ou nome (ex: OC504, Cobreq, Moura)..."
+            />
+            <div id="quickProductsList" style="max-height:190px; overflow-y:auto; margin-top:10px; border:1px solid #e2e8f0; border-radius:8px; padding:8px; font-size:13px;"></div>
+          </div>
+          <a href="https://erp.olist.com" target="_blank" rel="noopener" class="btn btn-outline">🔗 Abrir Painel Oficial Olist ERP</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         ITEM 5: CONFIGURAR TOKEN OLIST & BAIXAR INSTALADOR .EXE DO CLIENTE
+         ===================================================================== -->
+    <section id="sec-config" class="module-card">
+      <div class="module-header">
+        <div class="module-title-group">
+          <span class="step-number-badge">ITEM 5</span>
+          <h2 class="module-title">Configurar Token do Olist &amp; Baixar Instalador Windows (.EXE)</h2>
+        </div>
+      </div>
+
+      <div class="instruction-box">
+        <div class="instruction-title">📖 Como usar este item — Passo a Passo para instalar no computador do cliente</div>
+        <div class="instruction-steps">
+          <div class="inst-step">
+            <strong>Passo 1 — Pegar o Token no Olist dele</strong>
+            No painel do Olist/Tiny do cliente, clique em <em>Configurações → Aba Geral → Token API</em>, copie o código e cole no campo abaixo.
+          </div>
+          <div class="inst-step">
+            <strong>Passo 2 — Baixar o Instalador Único (.EXE)</strong>
+            Clique em <em>"⬇️ Baixar Instalador_VozOlist_PC.exe"</em> abaixo e execute no computador Windows da loja. Ele cria o atalho na Área de Trabalho!
+          </div>
+          <div class="inst-step">
+            <strong>Passo 3 — Testar sem Token quando quiser</strong>
+            Enquanto o campo Token estiver em branco, o app funciona em <strong>Modo Simulador Completo</strong> para demonstração sem alterar notas reais.
+          </div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:16px; margin-bottom:18px;">
+        <div>
+          <label style="display:block; font-weight:700; font-size:13.5px; margin-bottom:6px;">Nome da Loja de Autopeças</label>
+          <input type="text" id="cfgStoreName" class="input-clean" value="Autopeças Central Ltda" />
+        </div>
+        <div>
+          <label style="display:block; font-weight:700; font-size:13.5px; margin-bottom:6px;">CNPJ da Loja</label>
+          <input type="text" id="cfgStoreCnpj" class="input-clean" value="12.345.678/0001-90" />
+        </div>
+        <div>
+          <label style="display:block; font-weight:700; font-size:13.5px; margin-bottom:6px;">Token da API Olist / Tiny ERP</label>
+          <input type="password" id="cfgOlistToken" class="input-clean" placeholder="Cole aqui o Token API do Olist..." />
+        </div>
+      </div>
+
+      <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding-top:12px; border-top:1px solid #e2e8f0;">
+        <button type="button" class="btn btn-primary" id="btnSaveConfig">💾 Salvar Configurações do Olist</button>
+
+        <a
+          href="./Instalador_VozOlist_PC.exe"
+          download="Instalador_VozOlist_PC.exe"
+          class="btn btn-success"
+          id="btnDownloadExe"
+        >
+          ⬇️ Baixar Instalador Windows (Instalador_VozOlist_PC.exe)
+        </a>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
