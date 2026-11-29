@@ -1,6 +1,6 @@
 /* ==========================================================================
-   VozOlist PC — Front-end Fundo Branco Puro (#FFFFFF), Fácil Navegação
-   e Instruções Passo a Passo em Cada Item + Impressão A4 Frente & Costas
+   NINA (VozOlist PC v2.0) — Fundo Branco Puro (#FFFFFF), Fácil Navegação,
+   Instruções Passo a Passo em Cada Item + Sandbox WhatsApp & Gmail Automático
    ========================================================================== */
 
 :root {
@@ -16,11 +16,13 @@
   --primary: #1d4ed8;
   --primary-hover: #1e40af;
   --primary-soft: #eff6ff;
+  --whatsapp: #16a34a;
+  --whatsapp-soft: #f0fdf4;
   --success: #15803d;
   --success-bg: #f0fdf4;
   --success-border: #bbf7d0;
-  --warning: #b45309;
   --warning-bg: #fffbeb;
+  --warning-border: #fde68a;
   --danger: #dc2626;
   --radius-lg: 16px;
   --radius-md: 10px;
@@ -45,24 +47,24 @@ body {
   font-size: 15px;
 }
 
-/* Barra de Topo Fixa — Fundo Branco Limpo e Navegação em 1 Clique */
+/* Barra de Topo Fixa — Fundo Branco Puro */
 .top-navbar {
   position: sticky;
   top: 0;
   z-index: 100;
   background: #ffffff;
   border-bottom: 2px solid var(--border-light);
-  padding: 12px 24px;
+  padding: 12px 20px;
 }
 
 .top-navbar-inner {
-  max-width: 1180px;
+  max-width: 1200px;
   margin: 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
 }
 
 .brand-box {
@@ -72,20 +74,20 @@ body {
 }
 
 .brand-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   background: var(--primary);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 900;
 }
 
 .brand-title {
-  font-size: 18px;
+  font-size: 18.5px;
   font-weight: 800;
   color: var(--text-main);
   letter-spacing: -0.02em;
@@ -99,7 +101,7 @@ body {
 .nav-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
 }
 
 .nav-pill {
@@ -107,9 +109,9 @@ body {
   background: #ffffff;
   color: var(--text-secondary);
   border: 1.5px solid var(--border-strong);
-  padding: 8px 14px;
+  padding: 7px 13px;
   border-radius: 999px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   transition: all 0.15s ease;
   cursor: pointer;
@@ -122,15 +124,13 @@ body {
   border-color: var(--primary);
 }
 
-/* Container Principal */
 .page-container {
-  max-width: 1180px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 24px 20px 72px;
   background: #ffffff;
 }
 
-/* Banner de Boas-Vindas / Guia Geral */
 .welcome-guide {
   background: #ffffff;
   border: 2px solid var(--border-light);
@@ -168,14 +168,14 @@ body {
   font-weight: 700;
 }
 
-/* Blocos Numerados (Fundo Branco Puro) */
+/* Cartões de Módulo Numerados */
 .module-card {
   background: #ffffff;
   border: 2px solid var(--border-light);
   border-radius: var(--radius-lg);
   padding: 26px;
   margin-bottom: 28px;
-  scroll-margin-top: 86px;
+  scroll-margin-top: 88px;
 }
 
 .module-header {
@@ -212,7 +212,7 @@ body {
   color: var(--text-main);
 }
 
-/* Caixa de Instruções Passo a Passo (Obrigatória em Cada Item) */
+/* Quadro Azul de Instrução Passo a Passo */
 .instruction-box {
   background: var(--instruction-bg);
   border: 1.5px solid var(--instruction-border);
@@ -222,15 +222,12 @@ body {
 }
 
 .instruction-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
   color: var(--primary);
   text-transform: uppercase;
   letter-spacing: 0.03em;
   margin-bottom: 10px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .instruction-steps {
@@ -254,15 +251,15 @@ body {
   margin-bottom: 2px;
 }
 
-/* Botões Padrão Claros e Grandes */
+/* Botões Claros */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 11px 18px;
+  padding: 10px 16px;
   border-radius: 10px;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
   border: 1.5px solid transparent;
@@ -276,6 +273,14 @@ body {
 }
 .btn-primary:hover {
   background: var(--primary-hover);
+}
+
+.btn-whatsapp {
+  background: var(--whatsapp);
+  color: #ffffff;
+}
+.btn-whatsapp:hover {
+  background: #15803d;
 }
 
 .btn-success {
@@ -297,7 +302,7 @@ body {
   background: var(--primary-soft);
 }
 
-/* ITEM 1: Microfone Central de Voz */
+/* ITEM 1: Microfone da Nina */
 .voice-hero-grid {
   display: grid;
   grid-template-columns: 280px 1fr;
@@ -313,7 +318,7 @@ body {
 
 .mic-button-big {
   width: 100%;
-  min-height: 175px;
+  min-height: 185px;
   border-radius: 16px;
   border: 2.5px solid var(--primary);
   background: #ffffff;
@@ -373,10 +378,10 @@ body {
 
 .input-clean {
   width: 100%;
-  padding: 11px 14px;
+  padding: 10px 14px;
   border: 1.5px solid var(--border-strong);
   border-radius: 10px;
-  font-size: 15px;
+  font-size: 14.5px;
   background: #ffffff;
   color: var(--text-main);
 }
@@ -400,7 +405,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 8px;
 }
 
 .voice-chip {
@@ -421,20 +426,111 @@ body {
   background: var(--primary-soft);
 }
 
-/* ITEM 2: Leitor XML & Tabela de Estoque + Localização Olist */
-.xml-dropzone {
-  border: 2px dashed var(--border-strong);
-  border-radius: 12px;
-  padding: 22px;
-  text-align: center;
+/* ITEM 2: SANDBOX WHATSAPP + GMAIL AUTOMÁTICO */
+.sandbox-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+@media (max-width: 900px) {
+  .sandbox-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sandbox-panel {
+  border: 2px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 20px;
   background: #ffffff;
-  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sandbox-panel.whats-panel {
+  border-color: #86efac;
+}
+
+.sandbox-panel.gmail-panel {
+  border-color: #93c5fd;
+}
+
+.whats-bubble {
+  background: var(--whatsapp-soft);
+  border: 1.5px solid #bbf7d0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
   transition: all 0.15s;
 }
 
-.xml-dropzone.dragover {
-  border-color: var(--primary);
-  background: var(--primary-soft);
+.whats-bubble:hover {
+  border-color: var(--whatsapp);
+  background: #dcfce7;
+}
+
+.timeline-box {
+  border: 1.5px solid var(--border-light);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #ffffff;
+  font-size: 13.5px;
+}
+
+.timeline-item {
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--border-light);
+  color: var(--text-secondary);
+}
+
+.timeline-item:last-child {
+  border-bottom: none;
+}
+
+/* ITEM 3: ROTINAS APRENDIDAS PELA NINA */
+.pattern-learned-banner {
+  background: var(--warning-bg);
+  border: 1.5px solid var(--warning-border);
+  border-radius: 12px;
+  padding: 14px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.routines-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.routine-card {
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 18px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ITEM 4: XML + MELHOR PRATELEIRA */
+.xml-dropzone {
+  border: 2px dashed var(--border-strong);
+  border-radius: 12px;
+  padding: 20px;
+  text-align: center;
+  background: #ffffff;
+  margin-bottom: 18px;
 }
 
 .clean-table-wrap {
@@ -454,7 +550,7 @@ body {
   background: var(--surface-subtle);
   color: var(--text-secondary);
   text-align: left;
-  font-size: 12.5px;
+  font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   padding: 12px 14px;
@@ -468,13 +564,9 @@ body {
   vertical-align: middle;
 }
 
-.clean-table tr:last-child td {
-  border-bottom: none;
-}
-
 .loc-input {
   width: 100%;
-  min-width: 230px;
+  min-width: 240px;
   padding: 7px 10px;
   border: 1.5px solid #93c5fd;
   border-radius: 8px;
@@ -484,7 +576,19 @@ body {
   background: #ffffff;
 }
 
-/* ITEM 3: Impressão NF-e (FRENTE) + Localização Estoque Olist (COSTAS) */
+.nina-shelf-badge {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+/* ITEM 5: IMPRESSÃO FRENTE E COSTAS */
 .printer-mode-selector {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -504,23 +608,11 @@ body {
   padding: 14px 16px;
   background: #ffffff;
   cursor: pointer;
-  text-align: left;
 }
 
 .printer-mode-option.selected {
   border-color: var(--primary);
   background: var(--primary-soft);
-}
-
-.printer-mode-option h4 {
-  font-size: 15px;
-  margin-bottom: 4px;
-  color: var(--text-main);
-}
-
-.printer-mode-option p {
-  font-size: 13px;
-  color: var(--text-secondary);
 }
 
 .sheets-preview-grid {
@@ -541,7 +633,6 @@ body {
   border: 2px solid #0f172a;
   border-radius: 8px;
   padding: 20px;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
 }
 
 .sheet-side-ribbon {
@@ -554,7 +645,6 @@ body {
   border-radius: 6px;
   margin-bottom: 12px;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .sheet-side-ribbon.back-ribbon {
@@ -570,7 +660,6 @@ body {
 .danfe-key-mono {
   font-family: Consolas, monospace;
   font-size: 12px;
-  letter-spacing: 0.04em;
   background: var(--surface-subtle);
   padding: 6px 8px;
   border: 1px solid var(--border-strong);
@@ -587,13 +676,13 @@ body {
 }
 
 .picking-location-giant {
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 800;
   color: var(--primary);
   margin-bottom: 4px;
 }
 
-/* ITEM 4: Tarefas no Computador (Google, Claude, Olist) */
+/* ITEM 6: GOOGLE, CLAUDE & CONFIG */
 .pc-actions-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
@@ -611,27 +700,19 @@ body {
   gap: 12px;
 }
 
-.pc-task-card h3 {
-  font-size: 17px;
-  font-weight: 800;
-}
-
 .claude-result-box {
-  margin-top: 10px;
-  padding: 12px;
+  margin-top: 8px;
+  padding: 10px 12px;
   border-radius: 8px;
   border: 1.5px solid var(--success-border);
   background: var(--success-bg);
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .hidden {
   display: none !important;
 }
 
-/* ==========================================================================
-   REGRAS DE IMPRESSÃO FÍSICA A4 (FRENTE E COSTAS DA NF-E)
-   ========================================================================== */
 @media print {
   @page {
     size: A4 portrait;
@@ -656,7 +737,6 @@ body {
   }
 
   .a4-sheet {
-    box-shadow: none !important;
     border: 1.5px solid #000000 !important;
     width: 100% !important;
     margin: 0 !important;
@@ -664,18 +744,15 @@ body {
     page-break-inside: avoid;
   }
 
-  /* Modo Frente e Verso Automático (Duplex): Página 1 = DANFE, Página 2 = Localização nas Costas */
   body.print-mode-both #printSheetBack {
     page-break-before: always;
     break-before: page;
   }
 
-  /* Modo Impressora Comum — Passo 1 (Só a Frente) */
   body.print-mode-front #printSheetBack {
     display: none !important;
   }
 
-  /* Modo Impressora Comum — Passo 2 (Só as Costas) */
   body.print-mode-back #printSheetFront {
     display: none !important;
   }
